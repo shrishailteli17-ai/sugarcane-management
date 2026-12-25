@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>Remaining Amount of Every Trip - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 40px;
+            overflow-x: hidden;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 12px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 16.5px;
+            text-align: center;
+            line-height: 1.2;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .date-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.14);
+            padding: 7px 8px;
+            border-radius: 8px;
+            flex-wrap: nowrap;
+        }
+
+        .date-step-btn {
+            background: rgba(255, 255, 255, 0.22);
+            color: white;
+            border: none;
+            width: 34px;
+            height: 36px;
+            border-radius: 6px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .date-bar input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 36px;
+            padding: 0 8px;
+            border-radius: 6px;
+            font-size: 13.5px;
+            font-weight: bold;
+            flex: 1;
+            min-width: 0;
+            max-width: 190px;
+            text-align: center;
+        }
+
+        .all-btn {
+            background: rgba(255, 255, 255, 0.22);
+            color: white;
+            text-decoration: none;
+            height: 36px;
+            padding: 0 11px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .all-btn.active {
+            background: #ffffff;
+            color: #174d35;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1050px;
+            margin: 0 auto;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .flash-msg {
+            padding: 10px 13px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: bold;
+        }
+
+        .flash-msg.success {
+            background: #e0f5e7;
+            color: #146c3a;
+            border: 1px solid #b5e4c7;
+        }
+
+        .flash-msg.error {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f8b4b4;
+        }
+
+        /* Summary Grid */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        .summary-card {
+            background: white;
+            border: 1px solid #e1eae5;
+            border-radius: 10px;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .summary-card.highlight {
+            background: #e6f4ec;
+            border-color: #a7dfbe;
+        }
+
+        .summary-card span {
+            display: block;
+            font-size: 12.5px;
+            color: #4b5d53;
+            font-weight: 600;
+        }
+
+        .summary-card strong {
+            font-size: 22px;
+            color: #174d35;
+        }
+
+        /* Desktop Table */
+        .table-wrap {
+            background: white;
+            border: 1px solid #d4e0d9;
+            border-radius: 10px;
+            overflow-x: auto;
+        }
+
+        table.trips-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .trips-table th,
+        .trips-table td {
+            border-bottom: 1px solid #e5ece8;
+            padding: 12px 14px;
+            font-size: 14px;
+            vertical-align: middle;
+        }
+
+        .trips-table thead th {
+            background: #eef6f1;
+            color: #174d35;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            text-align: left;
+        }
+
+        .trips-table th.num,
+        .trips-table td.num {
+            text-align: right;
+        }
+
+        .trips-table th.center,
+        .trips-table td.center {
+            text-align: center;
+        }
+
+        .trip-badge {
+            display: inline-block;
+            background: #eef6f1;
+            color: #174d35;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .rem-val {
+            font-weight: bold;
+            color: #146c3a;
+            font-size: 16px;
+        }
+
+        .paid-row {
+            background: #f8fbf9;
+        }
+
+        .paid-row .rem-val {
+            color: #6b7280;
+            text-decoration: line-through;
+        }
+
+        .paid-status-note {
+            display: block;
+            font-size: 11px;
+            font-weight: bold;
+            color: #146c3a;
+            margin-top: 2px;
+        }
+
+        .sub-note {
+            display: block;
+            font-size: 11px;
+            color: #6b7280;
+            margin-top: 2px;
+        }
+
+        .paid-btn {
+            background: #176b43;
+            color: #ffffff;
+            border: none;
+            padding: 7px 14px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .paid-btn:hover {
+            background: #12472f;
+        }
+
+        .paid-badge-btn {
+            background: #e0f5e7;
+            color: #146c3a;
+            border: 1px solid #9fd9b5;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .paid-badge-btn:hover {
+            background: #d0eedb;
+        }
+
+        .trips-table tfoot td {
+            background: #eef6f1;
+            color: #174d35;
+            font-weight: bold;
+            font-size: 15px;
+            border-top: 2px solid #cbe0d3;
+            border-bottom: none;
+        }
+
+        .empty-state {
+            background: white;
+            border: 1px solid #d4e0d9;
+            border-radius: 10px;
+            text-align: center;
+            padding: 36px 20px;
+            color: #666;
+        }
+
+        /* Mobile Zero-Scroll Cards (Hidden on Desktop) */
+        .mobile-cards {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .table-wrap {
+                display: none;
+            }
+
+            .mobile-cards {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .trip-card {
+                background: #ffffff;
+                border: 1px solid #d4e0d9;
+                border-left: 4px solid #176b43;
+                border-radius: 11px;
+                padding: 11px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+            }
+
+            .trip-card.paid-row {
+                background: #f8fbf9;
+                border-left-color: #9ca3af;
+            }
+
+            .trip-card-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                border-bottom: 1px dashed #dde6e1;
+                padding-bottom: 8px;
+            }
+
+            .trip-card-meta {
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+                min-width: 0;
+            }
+
+            .trip-card-title {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+
+            .trip-card-date {
+                font-size: 14.5px;
+                font-weight: 800;
+                color: #12472f;
+            }
+
+            .trip-card-sub {
+                font-size: 11.5px;
+                color: #5f6f66;
+            }
+
+            .trip-metrics {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+            }
+
+            .metric-box {
+                background: #f4f7f5;
+                border-radius: 8px;
+                padding: 7px 6px;
+                text-align: center;
+            }
+
+            .metric-box.metric-rem {
+                background: #e8f6ee;
+            }
+
+            .trip-card.paid-row .metric-box.metric-rem {
+                background: #eef1ef;
+            }
+
+            .metric-label {
+                display: block;
+                font-size: 10px;
+                font-weight: 700;
+                text-transform: uppercase;
+                color: #5f6f66;
+                margin-bottom: 2px;
+            }
+
+            .metric-val {
+                display: block;
+                font-size: 14px;
+                font-weight: 800;
+                color: #111827;
+            }
+
+            .metric-box.metric-rem .metric-val {
+                color: #146c3a;
+                font-size: 15px;
+            }
+
+            .trip-card.paid-row .metric-box.metric-rem .metric-val {
+                color: #6b7280;
+                text-decoration: line-through;
+            }
+
+            .mobile-totals-card {
+                background: #eef6f1;
+                border: 1px solid #cbe0d3;
+                border-radius: 10px;
+                padding: 10px 12px;
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+                text-align: center;
+            }
+
+            .mobile-totals-card .metric-label {
+                color: #174d35;
+            }
+
+            .mobile-totals-card .metric-val {
+                color: #174d35;
+                font-size: 14.5px;
+            }
+        }
+
+        /* Print */
+        @media print {
+            .top-header,
+            .no-print,
+            .mobile-cards {
+                display: none !important;
+            }
+
+            .table-wrap {
+                display: block !important;
+                border: none;
+            }
+
+            body {
+                background: white;
+                color: black;
+            }
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .date-bar input[type="date"] {
+            background: #161c19;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .summary-card,
+        body.dark-theme .table-wrap,
+        body.dark-theme .empty-state,
+        body.dark-theme .trip-card {
+            background: #161c19;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .summary-card.highlight {
+            background: #133322;
+            border-color: #225439;
+        }
+
+        body.dark-theme .summary-card span,
+        body.dark-theme .sub-note,
+        body.dark-theme .trip-card-sub,
+        body.dark-theme .metric-label {
+            color: #93a69b;
+        }
+
+        body.dark-theme .trip-badge {
+            background: #183627;
+            color: #86efac;
+        }
+
+        body.dark-theme .summary-card strong,
+        body.dark-theme .rem-val,
+        body.dark-theme .paid-status-note,
+        body.dark-theme .trip-card-date,
+        body.dark-theme .metric-box.metric-rem .metric-val {
+            color: #86efac;
+        }
+
+        body.dark-theme .paid-row,
+        body.dark-theme .trip-card.paid-row {
+            background: #121815;
+        }
+
+        body.dark-theme .paid-row .rem-val,
+        body.dark-theme .trip-card.paid-row .metric-box.metric-rem .metric-val {
+            color: #7c8f84;
+        }
+
+        body.dark-theme .trip-card-head {
+            border-bottom-color: #26322c;
+        }
+
+        body.dark-theme .metric-box {
+            background: #101613;
+        }
+
+        body.dark-theme .metric-box.metric-rem {
+            background: #132b1f;
+        }
+
+        body.dark-theme .trip-card.paid-row .metric-box.metric-rem {
+            background: #181f1b;
+        }
+
+        body.dark-theme .metric-val {
+            color: #e6efe9;
+        }
+
+        body.dark-theme .mobile-totals-card {
+            background: #133322;
+            border-color: #225439;
+        }
+
+        body.dark-theme .mobile-totals-card .metric-label,
+        body.dark-theme .mobile-totals-card .metric-val {
+            color: #86efac;
+        }
+
+        body.dark-theme .trips-table thead th,
+        body.dark-theme .trips-table tfoot td {
+            background: #101613;
+            color: #86efac;
+        }
+
+        body.dark-theme .trips-table th,
+        body.dark-theme .trips-table td {
+            border-bottom-color: #26322c;
+        }
+
+        body.dark-theme .paid-btn {
+            background: #1f8a55;
+            color: #ffffff;
+        }
+
+        body.dark-theme .paid-badge-btn {
+            background: #143624;
+            color: #86efac;
+            border-color: #276644;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Remaining Amount</h1>
+        <button type="button" class="nav-btn" onclick="window.print()">🖨️ Print</button>
+    </div>
+
+    <div class="date-bar">
+        <button type="button" class="date-step-btn" onclick="shiftDate(-1)" title="Previous Day">‹</button>
+        <input
+            type="date"
+            id="remDate"
+            value="{{ selected_date if selected_date else today_date }}"
+            onchange="changeDate()"
+        >
+        <button type="button" class="date-step-btn" onclick="shiftDate(1)" title="Next Day">›</button>
+        <a href="{{ url_for('remaining_amount', all=1) }}" class="all-btn {% if not selected_date %}active{% endif %}">All Dates</a>
+    </div>
+</div>
+
+<div class="container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Summary Card -->
+    <div class="summary-grid">
+        <div class="summary-card highlight">
+            <span>Total Remaining (Unpaid)</span>
+            <strong>₹{{ grand_total_remaining }}</strong>
+        </div>
+    </div>
+
+    {% if trips %}
+        <!-- Mobile Zero-Scroll Cards -->
+        <div class="mobile-cards">
+            {% for t in trips %}
+            <div class="trip-card {% if t.is_paid %}paid-row{% endif %}">
+                <div class="trip-card-head">
+                    <div class="trip-card-meta">
+                        <div class="trip-card-title">
+                            <span class="trip-card-date">{{ t['display_date'] }}</span>
+                            <span class="trip-badge">Trip {{ t['trip_no'] }}</span>
+                        </div>
+                        <span class="trip-card-sub">
+                            {{ "%.3f"|format(t['total_tons']) }} Tons ·
+                            {% if t['total_sessions'] > 0 %}
+                                {{ t['total_sessions'] }} Sess (₹{{ t['per_session'] }}/s)
+                            {% else %}
+                                No attendance
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <form
+                        method="POST"
+                        action="{{ url_for('mark_remaining_paid', tonnage_id=t['id']) }}"
+                        data-paid="{{ 'true' if t.is_paid else 'false' }}"
+                        data-remaining="{{ t['remaining'] }}"
+                        onsubmit="return confirmPayment(this);"
+                    >
+                        <input type="hidden" name="selected_date" value="{{ selected_date }}">
+                        {% if t.is_paid %}
+                            <button type="submit" class="paid-badge-btn" title="Tap to undo">✓ Paid</button>
+                        {% else %}
+                            <button type="submit" class="paid-btn">Paid</button>
+                        {% endif %}
+                    </form>
+                </div>
+
+                <div class="trip-metrics">
+                    <div class="metric-box">
+                        <span class="metric-label">Total Amt</span>
+                        <span class="metric-val">₹{{ t['total_amount'] }}</span>
+                    </div>
+                    <div class="metric-box">
+                        <span class="metric-label">Payout</span>
+                        <span class="metric-val">₹{{ t['workers_payout'] }}</span>
+                    </div>
+                    <div class="metric-box metric-rem">
+                        <span class="metric-label">Remaining</span>
+                        <span class="metric-val">₹{{ t['remaining'] }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+
+            <div class="mobile-totals-card">
+                <div>
+                    <span class="metric-label">Total Amt</span>
+                    <span class="metric-val">₹{{ grand_total_amount }}</span>
+                </div>
+                <div>
+                    <span class="metric-label">Total Payout</span>
+                    <span class="metric-val">₹{{ grand_total_payout }}</span>
+                </div>
+                <div>
+                    <span class="metric-label">Unpaid Rem</span>
+                    <span class="metric-val">₹{{ grand_total_remaining }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Desktop & Print Table -->
+        <div class="table-wrap">
+            <table class="trips-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th class="center">Trip</th>
+                        <th class="num">Total Amount</th>
+                        <th class="center">Sessions</th>
+                        <th class="num">Workers Payout</th>
+                        <th class="num">Remaining</th>
+                        <th class="center no-print">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in trips %}
+                    <tr class="{% if t.is_paid %}paid-row{% endif %}">
+                        <td>
+                            <strong>{{ t['display_date'] }}</strong>
+                            <span class="sub-note">{{ "%.3f"|format(t['total_tons']) }} Tons</span>
+                        </td>
+                        <td class="center">
+                            <span class="trip-badge">Trip {{ t['trip_no'] }}</span>
+                        </td>
+                        <td class="num">₹{{ t['total_amount'] }}</td>
+                        <td class="center">
+                            {{ t['total_sessions'] }}
+                            {% if t['total_sessions'] > 0 %}
+                                <span class="sub-note">₹{{ t['per_session'] }}/sess</span>
+                            {% else %}
+                                <span class="sub-note">No attendance</span>
+                            {% endif %}
+                        </td>
+                        <td class="num">₹{{ t['workers_payout'] }}</td>
+                        <td class="num">
+                            <span class="rem-val">₹{{ t['remaining'] }}</span>
+                            {% if t.is_paid %}
+                                <span class="paid-status-note">✓ Paid</span>
+                            {% endif %}
+                        </td>
+                        <td class="center no-print">
+                            <form
+                                method="POST"
+                                action="{{ url_for('mark_remaining_paid', tonnage_id=t['id']) }}"
+                                data-paid="{{ 'true' if t.is_paid else 'false' }}"
+                                data-remaining="{{ t['remaining'] }}"
+                                onsubmit="return confirmPayment(this);"
+                                style="display:inline;"
+                            >
+                                <input type="hidden" name="selected_date" value="{{ selected_date }}">
+                                {% if t.is_paid %}
+                                    <button type="submit" class="paid-badge-btn" title="Tap to undo">✓ Paid</button>
+                                {% else %}
+                                    <button type="submit" class="paid-btn">Paid</button>
+                                {% endif %}
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2">Total</td>
+                        <td class="num">₹{{ grand_total_amount }}</td>
+                        <td class="center">—</td>
+                        <td class="num">₹{{ grand_total_payout }}</td>
+                        <td class="num">₹{{ grand_total_remaining }}</td>
+                        <td class="center no-print">—</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h3>No Trips Found</h3>
+            <p style="margin-top:8px;">No remaining amount entries found for this selection.</p>
+        </div>
+    {% endif %}
+
+</div>
+
+<script>
+    function confirmPayment(form) {
+        const message = form.dataset.paid === "true"
+            ? "Mark this trip as Unpaid again?"
+            : "Mark ₹" + form.dataset.remaining + " as Paid?";
+        return confirm(message);
+    }
+
+    function changeDate() {
+        const d = document.getElementById("remDate").value;
+        if (d) {
+            window.location.href = "{{ url_for('remaining_amount') }}?date=" + encodeURIComponent(d);
+        }
+    }
+
+    function shiftDate(days) {
+        const input = document.getElementById("remDate");
+        if (!input.value) return;
+        const parts = input.value.split("-").map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        window.location.href = "{{ url_for('remaining_amount') }}?date=" + yyyy + "-" + mm + "-" + dd;
+    }
+</script>
+
+</body>
+</html>

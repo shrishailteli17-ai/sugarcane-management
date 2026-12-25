@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Middle Taken - Sugarcane Cutting Management</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f4f7f5; color: #222; font-family: Arial, sans-serif; }
+        .top-header { background: #174d35; color: #fff; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; }
+        .nav-btn { color: #fff; text-decoration: none; background: #26764e; padding: 8px 12px; border-radius: 7px; font-size: 13px; font-weight: bold; }
+        .top-header h1 { margin: 0; text-align: center; font-size: 18px; }
+        .container { max-width: 900px; margin: 0 auto; padding: 14px; }
+        .summary-card { background: #fff; border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+        .summary-card strong { color: #174d35; }
+        .workers-list { display: flex; flex-direction: column; gap: 8px; }
+        .worker-row { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 9px; padding: 12px; text-decoration: none; color: #222; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+        .worker-info { display: flex; flex-direction: column; }
+        .worker-en { font-weight: bold; }
+        .worker-kn { color: #667; font-size: 13px; }
+        .remaining-badge { background: #fff4d6; color: #8a4b00; border-radius: 999px; padding: 7px 10px; font-weight: bold; }
+        .remaining-badge.cleared { background: #dcfce7; color: #166534; }
+        .empty-state { background: #fff; border-radius: 10px; padding: 24px; text-align: center; }
+        @media (max-width: 480px) { .container { padding: 10px; } }
+    </style>
+</head>
+<body>
+<header class="top-header">
+    <a href="{{ url_for('home') }}" class="nav-btn">&larr; Dashboard</a>
+    <h1>Middle Taken</h1>
+    <div></div>
+</header>
+<main class="container">
+    <div class="summary-card">
+        <span>Total Gang Remaining</span>
+        <strong>₹{{ "%g"|format(total_gang_remaining) }}</strong>
+    </div>
+    <div class="workers-list">
+        {% if workers %}
+            {% for worker in workers %}
+            <a href="{{ url_for('worker_middle_taken', worker_id=worker['id']) }}" class="worker-row">
+                <div class="worker-info">
+                    <span class="worker-en">{{ worker['english_name'] }}</span>
+                    <span class="worker-kn">{{ worker['kannada_name'] }}</span>
+                </div>
+                <span class="remaining-badge {% if worker['remaining'] <= 0 %}cleared{% endif %}">
+                    ₹{{ "%g"|format(worker['remaining']) }}
+                </span>
+            </a>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <h3>No Active Workers</h3>
+                <p>Add workers from the Workers page first.</p>
+            </div>
+        {% endif %}
+    </div>
+</main>
+</body>
+</html>

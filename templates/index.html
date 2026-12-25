@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#12472f">
+    <title>Dashboard - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f3f7f4;
+            color: #1f2937;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* Mobile-only elements (Hidden on Desktop) */
+        .mobile-topbar,
+        .bottom-nav,
+        .card-right-mobile {
+            display: none;
+        }
+
+        /* Left Sidebar (Desktop) */
+        .sidebar {
+            width: 245px;
+            min-height: 100vh;
+            background: #12472f;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px 14px;
+            flex-shrink: 0;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow-y: auto;
+        }
+
+        .brand-row {
+            padding: 4px 8px 20px 8px;
+        }
+
+        .brand-title {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-sub {
+            font-size: 12px;
+            color: #c7e0d2;
+            margin-top: 4px;
+        }
+
+        .nav-menu {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #e6f2ec;
+            text-decoration: none;
+            padding: 11px 14px;
+            border-radius: 9px;
+            font-size: 14px;
+            line-height: 1.35;
+            transition: background 0.15s ease;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-item.active {
+            background: #2b7a52;
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .sidebar-footer {
+            margin-top: 20px;
+            padding-top: 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .theme-btn {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .theme-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+        }
+
+        .logout-btn {
+            display: block;
+            width: 100%;
+            text-align: center;
+            text-decoration: none;
+            background: #c0392b;
+            color: #ffffff;
+            padding: 11px 14px;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        .logout-btn:hover {
+            background: #a52e22;
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            padding: 28px 32px;
+            min-width: 0;
+        }
+
+        .page-header {
+            margin-bottom: 20px;
+        }
+
+        .page-header h1 {
+            font-size: 26px;
+            color: #12472f;
+            font-weight: 800;
+            letter-spacing: -0.3px;
+        }
+
+        .page-header p {
+            font-size: 14px;
+            color: #5f6f66;
+            margin-top: 4px;
+        }
+
+        /* Flash Messages */
+        .flash-msg {
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 600;
+            margin-bottom: 14px;
+        }
+
+        .flash-msg.success {
+            background: #e6f6ec;
+            color: #146c3a;
+            border: 1px solid #b5e4c7;
+        }
+
+        .flash-msg.error {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f8b4b4;
+        }
+
+        /* Pending Tonnage Alert */
+        .pending-box {
+            background: #fffbeb;
+            border: 1px solid #f8d477;
+            border-radius: 12px;
+            padding: 11px 14px;
+            margin-bottom: 18px;
+        }
+
+        .pending-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #92400e;
+            margin-bottom: 7px;
+        }
+
+        .pending-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+        }
+
+        .pending-chip {
+            text-decoration: none;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #f59e0b;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        /* Desktop 2-Column Dashboard Cards Grid */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .dash-card {
+            background: #ffffff;
+            border: 1px solid #e2ece6;
+            border-radius: 16px;
+            padding: 20px 22px;
+            text-decoration: none;
+            color: inherit;
+            box-shadow: 0 2px 10px rgba(18, 71, 47, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+        }
+
+        .dash-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(18, 71, 47, 0.09);
+            border-color: #b7d8c5;
+        }
+
+        .dash-card:active {
+            transform: scale(0.985);
+        }
+
+        .card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-body-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .icon-box {
+            width: 46px;
+            height: 46px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .icon-box svg {
+            width: 23px;
+            height: 23px;
+            stroke-width: 2.1;
+            fill: none;
+            stroke: currentColor;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .card-workers .icon-box {
+            background: #e6f5ec;
+            color: #15803d;
+        }
+
+        .card-attendance .icon-box {
+            background: #e0f5f2;
+            color: #0f766e;
+        }
+
+        .card-tonnage .icon-box {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .card-wages .icon-box {
+            background: #e0ecff;
+            color: #2563eb;
+            font-size: 22px;
+            font-weight: 800;
+        }
+
+        .card-report .icon-box {
+            background: #efe9ff;
+            color: #7c3aed;
+        }
+
+        .count-pill {
+            background: #e6f5ec;
+            color: #14532d;
+            border: 1px solid #c2e5cf;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 13.5px;
+            font-weight: 800;
+        }
+
+        .arrow-circle {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #f3f7f5;
+            color: #4b5e54;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 800;
+            color: #0f3d28;
+            letter-spacing: -0.2px;
+        }
+
+        .card-desc {
+            font-size: 13px;
+            color: #607067;
+            line-height: 1.35;
+        }
+
+        /* ================= MOBILE APP LAYOUT (<= 820px) ================= */
+        @media (max-width: 820px) {
+            body {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                display: none;
+            }
+
+            /* Clean Sticky Mobile Top Bar */
+            .mobile-topbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                background: #12472f;
+                color: #ffffff;
+                padding: 10px 12px;
+                position: sticky;
+                top: 0;
+                z-index: 900;
+                box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+            }
+
+            .topbar-left {
+                display: flex;
+                align-items: center;
+                min-width: 0;
+            }
+
+            .topbar-brand {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+
+            .topbar-title {
+                font-size: 15px;
+                font-weight: 800;
+                letter-spacing: 0.3px;
+                line-height: 1.15;
+                white-space: nowrap;
+            }
+
+            .topbar-sub {
+                font-size: 10.5px;
+                color: #c7e0d2;
+                white-space: nowrap;
+            }
+
+            .topbar-right {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-shrink: 0;
+            }
+
+            .topbar-icon-btn {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: rgba(255, 255, 255, 0.12);
+                color: #ffffff;
+                font-size: 15px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                text-decoration: none;
+                flex-shrink: 0;
+            }
+
+            .topbar-logout-btn {
+                height: 32px;
+                padding: 0 11px;
+                border-radius: 9px;
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                background: #c0392b;
+                color: #ffffff;
+                font-size: 12px;
+                font-weight: 700;
+                letter-spacing: 0.2px;
+                text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+            .topbar-logout-btn:active {
+                background: #9f2d21;
+            }
+
+            /* Mobile Content Area */
+            .main-content {
+                padding: 10px 12px 76px 12px;
+            }
+
+            .page-header {
+                margin-bottom: 8px;
+            }
+
+            .page-header h1 {
+                font-size: 19px;
+            }
+
+            .page-header p {
+                display: none;
+            }
+
+            .flash-msg {
+                padding: 8px 12px;
+                font-size: 12.5px;
+                margin-bottom: 8px;
+            }
+
+            .pending-box {
+                padding: 8px 11px;
+                border-radius: 11px;
+                margin-bottom: 10px;
+            }
+
+            .pending-title {
+                font-size: 11.5px;
+                margin-bottom: 5px;
+            }
+
+            .pending-chip {
+                padding: 4px 8px;
+                font-size: 11px;
+            }
+
+            /* Crisp 2x2 Grid + Clean Full-Width 5th Card */
+            .cards-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .dash-card {
+                padding: 13px 12px;
+                gap: 10px;
+                border-radius: 14px;
+                border: 1px solid #e1ebe5;
+                box-shadow: 0 2px 8px rgba(18, 71, 47, 0.05);
+            }
+
+            .icon-box {
+                width: 38px;
+                height: 38px;
+                border-radius: 11px;
+            }
+
+            .icon-box svg {
+                width: 19px;
+                height: 19px;
+            }
+
+            .card-wages .icon-box {
+                font-size: 19px;
+            }
+
+            .count-pill {
+                padding: 3px 10px;
+                font-size: 12.5px;
+            }
+
+            .arrow-circle {
+                width: 26px;
+                height: 26px;
+                font-size: 14px;
+            }
+
+            .card-body-wrap {
+                gap: 2px;
+            }
+
+            .card-title {
+                font-size: 15px;
+                line-height: 1.2;
+            }
+
+            .card-desc {
+                font-size: 11.5px;
+                line-height: 1.3;
+                color: #64746b;
+            }
+
+            /* 5th Card (Daily Report) Full-Width Clean Row */
+            .dash-card.card-report {
+                grid-column: 1 / -1;
+                flex-direction: row;
+                align-items: center;
+                padding: 12px 13px;
+                gap: 12px;
+            }
+
+            .dash-card.card-report .card-top .arrow-circle {
+                display: none;
+            }
+
+            .dash-card.card-report .card-body-wrap {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .dash-card.card-report .card-right-mobile {
+                display: flex;
+                align-items: center;
+                flex-shrink: 0;
+            }
+
+            /* Fixed Bottom Navigation Bar (All 7 Supervisor Shortcuts) */
+            .bottom-nav {
+                display: grid;
+                grid-template-columns: repeat(7, minmax(48px, 1fr));
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                background: #ffffff;
+                border-top: 1px solid #d8e3dc;
+                padding: 5px 2px calc(6px + env(safe-area-inset-bottom));
+                z-index: 900;
+                box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.07);
+            }
+
+            .bottom-nav::-webkit-scrollbar {
+                display: none;
+            }
+
+            .bottom-link {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: flex-start;
+                gap: 3px;
+                text-decoration: none;
+                color: #1e293b;
+                font-size: 9px;
+                font-weight: 700;
+                line-height: 1.15;
+                text-align: center;
+                padding: 4px 1px;
+                border-radius: 7px;
+            }
+
+            .bottom-link:active {
+                background: #e8f5ec;
+                color: #12472f;
+            }
+
+            .bottom-link .b-icon {
+                font-size: 16px;
+                line-height: 1;
+            }
+        }
+
+        /* ================= DARK THEME ================= */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .sidebar,
+        body.dark-theme .mobile-topbar {
+            background: #0b2418;
+        }
+
+        body.dark-theme .page-header h1,
+        body.dark-theme .card-title {
+            color: #86efac;
+        }
+
+        body.dark-theme .page-header p,
+        body.dark-theme .card-desc {
+            color: #93a69b;
+        }
+
+        body.dark-theme .dash-card {
+            background: #161c19;
+            border-color: #25312b;
+            box-shadow: none;
+        }
+
+        body.dark-theme .dash-card:hover {
+            border-color: #365243;
+        }
+
+        body.dark-theme .card-workers .icon-box { background: #143323; color: #4ade80; }
+        body.dark-theme .card-attendance .icon-box { background: #123330; color: #2dd4bf; }
+        body.dark-theme .card-tonnage .icon-box { background: #332510; color: #fbbf24; }
+        body.dark-theme .card-wages .icon-box { background: #172742; color: #60a5fa; }
+        body.dark-theme .card-report .icon-box { background: #261c40; color: #a78bfa; }
+
+        body.dark-theme .arrow-circle {
+            background: #222c27;
+            color: #cde3d5;
+        }
+
+        body.dark-theme .count-pill {
+            background: #143624;
+            color: #86efac;
+            border-color: #23593c;
+        }
+
+        body.dark-theme .pending-box {
+            background: #241d0f;
+            border-color: #8a5a14;
+        }
+
+        body.dark-theme .pending-title {
+            color: #fcd34d;
+        }
+
+        body.dark-theme .pending-chip {
+            background: #332712;
+            color: #fde68a;
+            border-color: #b45309;
+        }
+
+        body.dark-theme .flash-msg.success {
+            background: #133322;
+            color: #86efac;
+            border-color: #225439;
+        }
+
+        body.dark-theme .bottom-nav {
+            background: #121715;
+            border-top-color: #232d28;
+        }
+
+        body.dark-theme .bottom-link {
+            color: #d1dfd6;
+        }
+
+        body.dark-theme .bottom-link:active {
+            background: #183627;
+            color: #86efac;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<!-- Mobile Top App Bar -->
+<header class="mobile-topbar">
+    <div class="topbar-left">
+        <div class="topbar-brand">
+            <span class="topbar-title">🌾 SUGARCANE</span>
+            <span class="topbar-sub">Cutting Management</span>
+        </div>
+    </div>
+    <div class="topbar-right">
+        <button type="button" class="topbar-icon-btn" id="mobileThemeBtn" onclick="toggleTheme()" aria-label="Toggle theme" title="Theme">🌙</button>
+        <a href="{{ url_for('settings_page') }}" class="topbar-icon-btn" aria-label="Gang Settings" title="Gang Settings">⚙️</a>
+        <a href="{{ url_for('logout') }}" class="topbar-logout-btn">Logout</a>
+    </div>
+</header>
+
+<!-- Left Sidebar (Desktop) -->
+<aside class="sidebar">
+    <div>
+        <div class="brand-row">
+            <div class="brand-title">🌾 SUGARCANE</div>
+            <div class="brand-sub">Cutting Management</div>
+        </div>
+
+        <nav class="nav-menu">
+            <a href="{{ url_for('home') }}" class="nav-item active">Dashboard</a>
+            <a href="{{ url_for('advance') }}" class="nav-item">Advance</a>
+            <a href="{{ url_for('middle_taken') }}" class="nav-item">Middle Taken</a>
+            <a href="{{ url_for('worker_needs') }}" class="nav-item">Worker Needs</a>
+            <a href="{{ url_for('remaining_amount') }}" class="nav-item">Remaining Amount of Every Trip</a>
+            <a href="{{ url_for('trip_payment') }}" class="nav-item">Trip Payment</a>
+            <a href="{{ url_for('hecchad') }}" class="nav-item">Hecchad Amount</a>
+            <a href="{{ url_for('report') }}" class="nav-item">Report</a>
+        </nav>
+    </div>
+
+    <div class="sidebar-footer">
+        <a href="{{ url_for('settings_page') }}" class="nav-item">⚙️ Gang Settings</a>
+        <button type="button" class="theme-btn" id="sidebarThemeBtn" onclick="toggleTheme()">🌙 Dark Mode</button>
+        <a href="{{ url_for('logout') }}" class="logout-btn">Logout</a>
+    </div>
+</aside>
+
+<!-- Main Content -->
+<main class="main-content">
+    <div class="page-header">
+        <h1>Dashboard</h1>
+        <p>Sugarcane Cutting Management System</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if pending_tonnage %}
+    <div class="pending-box">
+        <div class="pending-title">⚠️ Pending Tonnage Entries</div>
+        <div class="pending-list">
+            {% for item in pending_tonnage %}
+                <a
+                    href="{{ url_for('tonnage', date=item['work_date'], trip=item['trip_no']) }}"
+                    class="pending-chip"
+                >
+                    {{ item['work_date'] }} · Trip {{ item['trip_no'] }} ({{ item['total_sessions'] }} Sess)
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="cards-grid">
+        <a href="{{ url_for('workers') }}" class="dash-card card-workers">
+            <div class="card-top">
+                <div class="icon-box">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                </div>
+                <span class="count-pill">{{ total_workers }}</span>
+            </div>
+            <div class="card-body-wrap">
+                <div class="card-title">Workers</div>
+                <div class="card-desc">Profiles &amp; active gang</div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('attendance') }}" class="dash-card card-attendance">
+            <div class="card-top">
+                <div class="icon-box">
+                    <svg viewBox="0 0 24 24">
+                        <rect x="8" y="2" width="8" height="4" rx="1"/>
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                        <path d="m9 14 2 2 4-4"/>
+                    </svg>
+                </div>
+                <span class="arrow-circle">›</span>
+            </div>
+            <div class="card-body-wrap">
+                <div class="card-title">Attendance</div>
+                <div class="card-desc">Mark daily shifts</div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('tonnage') }}" class="dash-card card-tonnage">
+            <div class="card-top">
+                <div class="icon-box">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 3v18"/>
+                        <path d="m3 7 3-2 3 2"/>
+                        <path d="M6 5v6"/>
+                        <path d="m15 7 3-2 3 2"/>
+                        <path d="M18 5v6"/>
+                        <path d="M3 11a3 3 0 0 0 6 0H3Z"/>
+                        <path d="M15 11a3 3 0 0 0 6 0h-6Z"/>
+                        <path d="M8 21h8"/>
+                    </svg>
+                </div>
+                <span class="arrow-circle">›</span>
+            </div>
+            <div class="card-body-wrap">
+                <div class="card-title">Tonnage</div>
+                <div class="card-desc">Factory weight slips</div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('daily_wages') }}" class="dash-card card-wages">
+            <div class="card-top">
+                <div class="icon-box">₹</div>
+                <span class="arrow-circle">›</span>
+            </div>
+            <div class="card-body-wrap">
+                <div class="card-title">Daily Wages</div>
+                <div class="card-desc">Earnings &amp; SMS alerts</div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('daily_report') }}" class="dash-card card-report">
+            <div class="card-top">
+                <div class="icon-box">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M3 3v18h18"/>
+                        <rect x="7" y="12" width="3" height="6" rx="0.5"/>
+                        <rect x="12" y="8" width="3" height="10" rx="0.5"/>
+                        <rect x="17" y="5" width="3" height="13" rx="0.5"/>
+                    </svg>
+                </div>
+                <span class="arrow-circle">›</span>
+            </div>
+            <div class="card-body-wrap">
+                <div class="card-title">Daily Report</div>
+                <div class="card-desc">Date-wise tonnage and worker wages</div>
+            </div>
+            <div class="card-right-mobile">
+                <span class="arrow-circle">›</span>
+            </div>
+        </a>
+    </div>
+</main>
+
+<!-- Mobile Bottom Navigation Bar -->
+<nav class="bottom-nav">
+    <a href="{{ url_for('advance') }}" class="bottom-link">
+        <span class="b-icon">💰</span>
+        <span>Advance</span>
+    </a>
+    <a href="{{ url_for('middle_taken') }}" class="bottom-link">
+        <span class="b-icon">🤝</span>
+        <span>Middle<br>Taken</span>
+    </a>
+    <a href="{{ url_for('worker_needs') }}" class="bottom-link">
+        <span class="b-icon">🛒</span>
+        <span>Worker<br>Needs</span>
+    </a>
+    <a href="{{ url_for('remaining_amount') }}" class="bottom-link">
+        <span class="b-icon">🧾</span>
+        <span>Remain<br>Trip</span>
+    </a>
+    <a href="{{ url_for('trip_payment') }}" class="bottom-link">
+        <span class="b-icon">💵</span>
+        <span>Trip<br>Payment</span>
+    </a>
+    <a href="{{ url_for('hecchad') }}" class="bottom-link">
+        <span class="b-icon">🪙</span>
+        <span>Hecchad</span>
+    </a>
+    <a href="{{ url_for('report') }}" class="bottom-link">
+        <span class="b-icon">📑</span>
+        <span>Report</span>
+    </a>
+</nav>
+
+<script>
+    function updateThemeButtons() {
+        const isDark = document.body.classList.contains("dark-theme");
+        const mobileBtn = document.getElementById("mobileThemeBtn");
+        const sidebarBtn = document.getElementById("sidebarThemeBtn");
+        if (mobileBtn) mobileBtn.textContent = isDark ? "☀️" : "🌙";
+        if (sidebarBtn) sidebarBtn.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
+    }
+
+    function toggleTheme() {
+        document.body.classList.toggle("dark-theme");
+        const isDark = document.body.classList.contains("dark-theme");
+        localStorage.setItem("theme", isDark ? "dark" : "light");
+        updateThemeButtons();
+    }
+
+    updateThemeButtons();
+</script>
+
+</body>
+</html>

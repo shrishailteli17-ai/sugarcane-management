@@ -1,0 +1,729 @@
+{% set flash_messages = get_flashed_messages(with_categories=true) %}
+{% set has_error = namespace(value=false) %}
+{% for category, message in flash_messages %}
+    {% if category in ['error', 'danger'] %}
+        {% set has_error.value = true %}
+    {% endif %}
+{% endfor %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workers - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 90px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 14px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            padding: 8px 13px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .nav-btn:hover {
+            background: #2f8d5e;
+        }
+
+        .top-header h1 {
+            font-size: 20px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .date-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: #ffffff;
+            border: 1px solid #dce6e0;
+            padding: 10px 12px;
+            border-radius: 10px;
+        }
+
+        .date-step-btn {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            width: 40px;
+            height: 38px;
+            border-radius: 7px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .date-bar input[type="date"] {
+            background: #f7faf8;
+            color: #222;
+            border: 1px solid #cbd8d0;
+            height: 38px;
+            padding: 0 12px;
+            border-radius: 7px;
+            font-size: 14px;
+            font-weight: bold;
+            width: 195px;
+            text-align: center;
+        }
+
+        .section-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            background: #ffffff;
+            border: 1px solid #dce6e0;
+            border-radius: 10px;
+            padding: 12px 16px;
+        }
+
+        .section-title {
+            font-size: 15px;
+            font-weight: bold;
+            color: #174d35;
+        }
+
+        .archive-button {
+            display: inline-block;
+            padding: 8px 13px;
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            text-decoration: none;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .archive-button:hover {
+            background: #dff0e6;
+        }
+
+        .worker-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            background: #ffffff;
+            border: 1px solid #dce6e0;
+            border-radius: 10px;
+            padding: 14px 16px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .worker-card:hover {
+            border-color: #26764e;
+        }
+
+        .worker-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .serial-no {
+            width: 34px;
+            height: 34px;
+            border-radius: 7px;
+            background: #eef6f1;
+            color: #174d35;
+            font-size: 14px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .worker-info {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+
+        .worker-name {
+            font-size: 16px;
+            font-weight: bold;
+            color: #222;
+        }
+
+        .kannada-name {
+            font-size: 14px;
+            color: #5f7066;
+        }
+
+        .mobile {
+            font-size: 12px;
+            color: #708278;
+        }
+
+        .right-summary {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+
+        .status {
+            font-size: 13px;
+            font-weight: bold;
+            padding: 6px 12px;
+            border-radius: 16px;
+            white-space: nowrap;
+        }
+
+        .present {
+            background: #e0f5e7;
+            color: #146c3a;
+        }
+
+        .absent {
+            background: #fde8e8;
+            color: #b42318;
+        }
+
+        .unmarked {
+            background: #eef1ef;
+            color: #5f6f66;
+        }
+
+        .wage-amount {
+            font-size: 14px;
+            font-weight: bold;
+            color: #174d35;
+        }
+
+        .trip-wage-lines {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 2px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #174d35;
+        }
+
+        .empty-state {
+            background: #ffffff;
+            border: 1px solid #dce6e0;
+            border-radius: 10px;
+            text-align: center;
+            color: #666;
+            padding: 36px 16px;
+        }
+
+        .add-button {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            width: 56px;
+            height: 56px;
+            border: none;
+            border-radius: 50%;
+            background: #218348;
+            color: white;
+            font-size: 30px;
+            line-height: 1;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+            z-index: 50;
+        }
+
+        .add-button:hover {
+            background: #176737;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            justify-content: center;
+            align-items: center;
+            padding: 15px;
+            z-index: 1000;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            width: 100%;
+            max-width: 430px;
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .close-button {
+            border: none;
+            background: none;
+            font-size: 28px;
+            cursor: pointer;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            font-size: 15px;
+        }
+
+        .convert-button {
+            margin-top: 7px;
+            padding: 8px 12px;
+            border: none;
+            background: #e6f2e9;
+            color: #176737;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .save-button {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            background: #218348;
+            color: white;
+            border-radius: 7px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+
+        .flash-message {
+            padding: 12px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            opacity: 1;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+
+        .flash-message.success {
+            background: #e1f5e8;
+            color: #176737;
+            border: 1px solid #b6e4c5;
+        }
+
+        .flash-message.error,
+        .flash-message.danger {
+            background: #fde8e8;
+            color: #a51d1d;
+            border: 1px solid #f5bcbc;
+        }
+
+        .flash-message.hide {
+            opacity: 0;
+            transform: translateY(-8px);
+        }
+
+        /* Dark Theme matching shared screenshot */
+        body.dark-theme {
+            background: #0b110d;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0a2518;
+            border-bottom: 1px solid #1a2d23;
+        }
+
+        body.dark-theme .nav-btn {
+            background: #1d6b45;
+            color: #ffffff;
+        }
+
+        body.dark-theme .date-bar,
+        body.dark-theme .section-bar,
+        body.dark-theme .worker-card,
+        body.dark-theme .empty-state,
+        body.dark-theme .modal-content {
+            background: #121b16;
+            border-color: #223229;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .date-step-btn {
+            background: #222c26;
+            color: #dce7e0;
+            border-color: #34433a;
+        }
+
+        body.dark-theme .date-bar input[type="date"],
+        body.dark-theme .form-group input {
+            background: #1b241f;
+            color: #e6efe9;
+            border-color: #2f3e35;
+        }
+
+        body.dark-theme .section-title,
+        body.dark-theme .wage-amount,
+        body.dark-theme .trip-wage-lines {
+            color: #86efac;
+        }
+
+        body.dark-theme .archive-button {
+            background: #182b21;
+            color: #b7d6c4;
+            border-color: #2b4436;
+        }
+
+        body.dark-theme .serial-no {
+            background: #163022;
+            color: #6ee7b7;
+        }
+
+        body.dark-theme .worker-name {
+            color: #f2f8f4;
+        }
+
+        body.dark-theme .kannada-name,
+        body.dark-theme .mobile {
+            color: #8ea397;
+        }
+
+        body.dark-theme .present {
+            background: #dceee3;
+            color: #143623;
+        }
+
+        body.dark-theme .unmarked {
+            background: #212b25;
+            color: #a4b8ac;
+        }
+
+        body.dark-theme .close-button {
+            color: #e6efe9;
+        }
+
+        body.dark-theme .convert-button {
+            background: #183627;
+            color: #86efac;
+        }
+    </style>
+</head>
+
+<body data-has-error="{{ 'true' if has_error.value else 'false' }}">
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+    <div class="top-header">
+        <div class="header-row">
+            <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+            <h1>Workers</h1>
+            <a href="{{ url_for('daily_wages', date=selected_date) }}" class="nav-btn">Daily Wages</a>
+        </div>
+    </div>
+
+    <div class="container">
+
+        {% for category, message in flash_messages %}
+            <div class="flash-message {{ category }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <div class="date-bar">
+            <button type="button" class="date-step-btn" onclick="shiftDate(-1)" title="Previous Day">&lsaquo;</button>
+            <input
+                type="date"
+                id="workerDate"
+                value="{{ selected_date }}"
+            >
+            <button type="button" class="date-step-btn" onclick="shiftDate(1)" title="Next Day">&rsaquo;</button>
+        </div>
+
+        <div class="section-bar">
+            <span class="section-title">Worker List ({{ workers|length }})</span>
+            <a href="{{ url_for('archived_workers') }}" class="archive-button">
+                Archived Workers
+            </a>
+        </div>
+
+        {% if workers %}
+            {% for worker in workers %}
+                <a
+                    class="worker-card"
+                    href="{{ url_for('worker_profile', worker_id=worker['id']) }}"
+                >
+                    <div class="worker-left">
+                        <span class="serial-no">{{ loop.index }}</span>
+                        <div class="worker-info">
+                            <span class="worker-name">{{ worker['english_name'] }}</span>
+                            <span class="kannada-name">{{ worker['kannada_name'] }}</span>
+                            <span class="mobile">{{ worker['mobile'] }}</span>
+                        </div>
+                    </div>
+
+                    <div class="right-summary">
+                        {% if worker['attendance_id'] %}
+                            {% if worker['present_sessions'] > 0 %}
+                                <span class="status present">
+                                    {{ worker['present_sessions'] }} Session{% if worker['present_sessions'] != 1 %}s{% endif %}
+                                </span>
+                            {% else %}
+                                <span class="status absent">
+                                    0 Sessions
+                                </span>
+                            {% endif %}
+                        {% else %}
+                            <span class="status unmarked">
+                                Not Marked
+                            </span>
+                        {% endif %}
+
+                        {% if trip_count >= 2 %}
+                            <div class="trip-wage-lines">
+                                {% for t in worker['trips_data'] %}
+                                    <span>
+                                        T{{ t['trip_no'] }}: {{ t['sessions'] }}s · {% if t['has_tonnage'] %}₹{{ t['wage'] }}{% else %}—{% endif %}
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            {% if worker['any_tonnage'] %}
+                                <span class="wage-amount">₹{{ worker['total_wage'] }}</span>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </a>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                No workers registered yet. Click the + button to add a worker.
+            </div>
+        {% endif %}
+
+    </div>
+
+    <button type="button" class="add-button" id="openModalBtn" title="Add Worker">
+        +
+    </button>
+
+    <div class="modal" id="workerModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add Worker</h2>
+                <button type="button" class="close-button" id="closeModalBtn">
+                    &times;
+                </button>
+            </div>
+
+            <form action="{{ url_for('add_worker') }}" method="POST">
+                <div class="form-group">
+                    <label for="english_name">Worker Name (English)</label>
+                    <input
+                        type="text"
+                        id="english_name"
+                        name="english_name"
+                        placeholder="Enter worker name"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="kannada_name">Worker Name (Kannada)</label>
+                    <input
+                        type="text"
+                        id="kannada_name"
+                        name="kannada_name"
+                        placeholder="ಕನ್ನಡ ಹೆಸರು"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="convert-button"
+                        id="convertBtn"
+                    >
+                        Convert to Kannada
+                    </button>
+                </div>
+
+                <div class="form-group">
+                    <label for="mobile">Mobile Number</label>
+                    <input
+                        type="tel"
+                        id="mobile"
+                        name="mobile"
+                        placeholder="Enter 10-digit mobile number"
+                        maxlength="10"
+                        pattern="[0-9]{10}"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="save-button">
+                    Save Worker
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function shiftDate(days) {
+            const input = document.getElementById("workerDate");
+            if (!input || !input.value) return;
+            const parts = input.value.split("-").map(Number);
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            d.setDate(d.getDate() + days);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, "0");
+            const dd = String(d.getDate()).padStart(2, "0");
+            window.location.href = "{{ url_for('workers') }}?date=" + yyyy + "-" + mm + "-" + dd;
+        }
+
+        document.addEventListener("DOMContentLoaded", function () {
+            const modal = document.getElementById("workerModal");
+            const openBtn = document.getElementById("openModalBtn");
+            const closeBtn = document.getElementById("closeModalBtn");
+            const convertBtn = document.getElementById("convertBtn");
+            const workerDate = document.getElementById("workerDate");
+
+            function openWorkerModal() {
+                modal.classList.add("show");
+            }
+
+            function closeWorkerModal() {
+                modal.classList.remove("show");
+            }
+
+            openBtn.addEventListener("click", openWorkerModal);
+            closeBtn.addEventListener("click", closeWorkerModal);
+
+            modal.addEventListener("click", function (event) {
+                if (event.target === modal) {
+                    closeWorkerModal();
+                }
+            });
+
+            workerDate.addEventListener("change", function () {
+                if (workerDate.value) {
+                    window.location.href = "{{ url_for('workers') }}?date=" + encodeURIComponent(workerDate.value);
+                }
+            });
+
+            convertBtn.addEventListener("click", async function () {
+                const englishName = document.getElementById("english_name").value.trim();
+
+                if (!englishName) {
+                    alert("Please enter the worker's English name first.");
+                    return;
+                }
+
+                try {
+                    const response = await fetch("/transliterate", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ text: englishName })
+                    });
+
+                    const data = await response.json();
+
+                    if (data.kannada) {
+                        document.getElementById("kannada_name").value = data.kannada;
+                    } else {
+                        alert("Kannada conversion failed. Please enter it manually.");
+                    }
+                } catch (error) {
+                    alert("Unable to connect for Kannada conversion.");
+                }
+            });
+
+            document.querySelectorAll(".flash-message").forEach(function (message) {
+                setTimeout(function () {
+                    message.classList.add("hide");
+                    setTimeout(function () {
+                        message.remove();
+                    }, 500);
+                }, 6000);
+            });
+
+            if (document.body.dataset.hasError === "true") {
+                openWorkerModal();
+            }
+        });
+    </script>
+
+</body>
+</html>

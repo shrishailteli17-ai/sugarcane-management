@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>Attendance - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 40px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 13px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            padding: 7px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 18px;
+            text-align: center;
+        }
+
+        .date-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.14);
+            padding: 7px 10px;
+            border-radius: 8px;
+        }
+
+        .date-step-btn {
+            background: rgba(255, 255, 255, 0.22);
+            color: white;
+            border: none;
+            width: 38px;
+            height: 36px;
+            border-radius: 6px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .date-step-btn:active {
+            background: rgba(255, 255, 255, 0.35);
+        }
+
+        .date-bar input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 6px;
+            font-size: 14.5px;
+            font-weight: bold;
+            flex: 1;
+            min-width: 0;
+            max-width: 240px;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 12px 14px;
+        }
+
+        /* Trips & Trolleys Bar */
+        .trips-bar {
+            background: white;
+            border: 1px solid #e1eae5;
+            border-radius: 11px;
+            padding: 11px 15px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .trips-info {
+            font-size: 15.5px;
+            font-weight: bold;
+            color: #174d35;
+        }
+
+        .trips-edit-btn {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .trips-editor {
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .trips-editor.open {
+            display: flex;
+        }
+
+        .trips-input {
+            width: 62px;
+            padding: 7px 8px;
+            border: 1px solid #bbb;
+            border-radius: 7px;
+            font-size: 15px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .trips-save-btn {
+            background: #176b45;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 7px;
+            font-size: 13.5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .trips-cancel-btn {
+            background: #eef1ef;
+            color: #333;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 7px;
+            font-size: 13.5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Trolley Same / Different Buttons */
+        .mode-toggle-group {
+            display: flex;
+            gap: 6px;
+        }
+
+        .mode-btn {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1.5px solid #c5dfd0;
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .mode-btn.active {
+            background: #176b45;
+            border-color: #176b45;
+            color: #ffffff;
+        }
+
+        /* Trip Columns */
+        .trip-columns {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .trip-col-btn {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            text-decoration: none;
+            padding: 10px 8px;
+            border-radius: 9px;
+            background: white;
+            border: 1.5px solid #d5e2da;
+            color: #174d35;
+            font-size: 14.5px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .trip-col-btn.active {
+            background: #176b45;
+            border-color: #176b45;
+            color: white;
+        }
+
+        /* Worker Cards */
+        .worker-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .worker-card {
+            background: white;
+            border: 1px solid #dce6e0;
+            border-radius: 13px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+        }
+
+        .worker-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .worker-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .serial-no {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: #eef6f1;
+            color: #174d35;
+            font-size: 15.5px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .worker-names {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .worker-en {
+            font-size: 18.5px;
+            font-weight: 800;
+            color: #1b2420;
+            display: block;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+
+        .worker-kn {
+            font-size: 15px;
+            font-weight: 600;
+            color: #55665d;
+            display: block;
+            margin-top: 3px;
+            line-height: 1.25;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 18px;
+            font-size: 13px;
+            font-weight: 800;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .status-badge.present {
+            background: #e0f5e7;
+            color: #146c3a;
+        }
+
+        .status-badge.absent {
+            background: #fde8e8;
+            color: #b42318;
+        }
+
+        .status-badge.unmarked {
+            background: #eef1ef;
+            color: #5f6f66;
+        }
+
+        .status-badge.saving {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        /* 4 Large Tappable Boxes */
+        .boxes-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .att-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 12px 4px;
+            border-radius: 12px;
+            border: 1.5px solid #cbd5cf;
+            background: #f8faf9;
+            color: #2f3a35;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+
+        .att-box:active {
+            transform: scale(0.96);
+        }
+
+        .check-square {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            border: 2.2px solid #9ca3af;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 900;
+            color: transparent;
+            line-height: 1;
+        }
+
+        .att-box.checked {
+            background: #e6f5ec;
+            border-color: #176b45;
+            color: #12472f;
+        }
+
+        .att-box.checked .check-square {
+            background: #176b45;
+            border-color: #176b45;
+            color: #ffffff;
+        }
+
+        .att-box.all-box.checked {
+            background: #146c3a;
+            border-color: #146c3a;
+            color: #ffffff;
+        }
+
+        .att-box.all-box.checked .check-square {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #146c3a;
+        }
+
+        @media (max-width: 460px) {
+            .container {
+                padding: 10px 10px;
+            }
+
+            .worker-card {
+                padding: 12px 11px;
+                gap: 10px;
+            }
+
+            .serial-no {
+                width: 34px;
+                height: 34px;
+                font-size: 14.5px;
+            }
+
+            .worker-en {
+                font-size: 17px;
+            }
+
+            .worker-kn {
+                font-size: 14px;
+            }
+
+            .status-badge {
+                padding: 5px 10px;
+                font-size: 12px;
+            }
+
+            .boxes-grid {
+                gap: 6px;
+            }
+
+            .att-box {
+                padding: 11px 2px;
+                border-radius: 11px;
+                font-size: 12px;
+            }
+
+            .check-square {
+                width: 32px;
+                height: 32px;
+                font-size: 18px;
+                border-radius: 8px;
+            }
+        }
+
+        .empty-state {
+            background: white;
+            border: 1px solid #e1eae5;
+            border-radius: 10px;
+            text-align: center;
+            padding: 40px 20px;
+            color: #666;
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .date-bar input[type="date"],
+        body.dark-theme .trips-input {
+            background: #161c19;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .trips-bar,
+        body.dark-theme .worker-card,
+        body.dark-theme .empty-state {
+            background: #161c19;
+            border-color: #26322c;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .trips-info {
+            color: #86efac;
+        }
+
+        body.dark-theme .trips-edit-btn,
+        body.dark-theme .serial-no,
+        body.dark-theme .mode-btn {
+            background: #183627;
+            color: #86efac;
+            border-color: #25523b;
+        }
+
+        body.dark-theme .mode-btn.active {
+            background: #176b45;
+            border-color: #176b45;
+            color: #ffffff;
+        }
+
+        body.dark-theme .trips-cancel-btn {
+            background: #232d28;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .trip-col-btn {
+            background: #161c19;
+            border-color: #26322c;
+            color: #d7ebe0;
+        }
+
+        body.dark-theme .trip-col-btn.active {
+            background: #176b45;
+            border-color: #176b45;
+            color: white;
+        }
+
+        body.dark-theme .worker-en {
+            color: #f0f7f3;
+        }
+
+        body.dark-theme .worker-kn {
+            color: #93a69b;
+        }
+
+        body.dark-theme .status-badge.unmarked {
+            background: #232d28;
+            color: #a9bdb1;
+        }
+
+        body.dark-theme .att-box {
+            background: #101613;
+            border-color: #2f3f37;
+            color: #cde3d5;
+        }
+
+        body.dark-theme .check-square {
+            background: #161c19;
+            border-color: #4b6156;
+        }
+
+        body.dark-theme .att-box.checked {
+            background: #153826;
+            border-color: #2b8a58;
+            color: #86efac;
+        }
+
+        body.dark-theme .att-box.checked .check-square {
+            background: #22a05e;
+            border-color: #22a05e;
+            color: #ffffff;
+        }
+
+        body.dark-theme .att-box.all-box.checked {
+            background: #1b804a;
+            border-color: #1b804a;
+            color: #ffffff;
+        }
+
+        body.dark-theme .att-box.all-box.checked .check-square {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #146c3a;
+        }
+    </style>
+</head>
+
+<body data-selected-trip="{{ selected_trip }}" data-trip-count="{{ trip_count }}">
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Attendance</h1>
+        <a href="{{ url_for('workers', date=selected_date) }}" class="nav-btn">Workers</a>
+    </div>
+
+    <div class="date-bar">
+        <button type="button" class="date-step-btn" onclick="shiftDate(-1)" title="Previous Day">‹</button>
+        <input
+            type="date"
+            id="attendanceDate"
+            value="{{ selected_date }}"
+            onchange="changeDate()"
+        >
+        <button type="button" class="date-step-btn" onclick="shiftDate(1)" title="Next Day">›</button>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- Trips Control (Below Date) -->
+    <div class="trips-bar">
+        <span class="trips-info">Number of Trips: {{ trip_count }}</span>
+
+        <button type="button" class="trips-edit-btn" id="editTripsBtn" onclick="openTripsEditor()">
+            Edit Trips
+        </button>
+
+        <div class="trips-editor" id="tripsEditor">
+            <input
+                type="number"
+                id="tripsInput"
+                class="trips-input"
+                min="1"
+                max="10"
+                value="{{ trip_count }}"
+            >
+            <button type="button" class="trips-save-btn" onclick="saveTripCount()">Save</button>
+            <button type="button" class="trips-cancel-btn" onclick="closeTripsEditor()">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Trip Columns (Shown when Trips >= 2) -->
+    {% if trip_count >= 2 %}
+    <div class="trip-columns">
+        {% for t in range(1, trip_count + 1) %}
+        <a
+            href="{{ url_for('attendance', date=selected_date, trip=t) }}"
+            class="trip-col-btn {% if t == selected_trip %}active{% endif %}"
+        >
+            Trip {{ t }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Trolley Owner Mode (Same / Different) -->
+    <div class="trips-bar">
+        <span class="trips-info">
+            Trolley Owner{% if trip_count >= 2 %} (Trip {{ selected_trip }}){% endif %}:
+        </span>
+
+        <div class="mode-toggle-group">
+            <button
+                type="button"
+                class="mode-btn {% if trolley_mode != 'different' %}active{% endif %}"
+                id="btnTrolleySame"
+                onclick="setTrolleyMode('same')"
+            >
+                Same
+            </button>
+            <button
+                type="button"
+                class="mode-btn {% if trolley_mode == 'different' %}active{% endif %}"
+                id="btnTrolleyDiff"
+                onclick="setTrolleyMode('different')"
+            >
+                Different
+            </button>
+        </div>
+    </div>
+
+    <!-- Worker List -->
+    <div class="worker-list">
+        {% if workers %}
+            {% for worker in workers %}
+            {% set is_all = (worker['morning'] == 1 and worker['afternoon'] == 1 and worker['loading'] == 1) %}
+            <div
+                class="worker-card"
+                id="worker_card_{{ worker['id'] }}"
+                data-id="{{ worker['id'] }}"
+                data-morning="{{ worker['morning'] }}"
+                data-afternoon="{{ worker['afternoon'] }}"
+                data-loading="{{ worker['loading'] }}"
+            >
+                <div class="worker-top">
+                    <div class="worker-left">
+                        <span class="serial-no">{{ loop.index }}</span>
+                        <div class="worker-names">
+                            <span class="worker-en">{{ worker['english_name'] }}</span>
+                            <span class="worker-kn">{{ worker['kannada_name'] }}</span>
+                        </div>
+                    </div>
+
+                    {% if worker['attendance_id'] %}
+                        {% if worker['sessions'] > 0 %}
+                            <span class="status-badge present" id="badge_{{ worker['id'] }}">
+                                {{ worker['sessions'] }} Session{% if worker['sessions'] != 1 %}s{% endif %}
+                            </span>
+                        {% else %}
+                            <span class="status-badge absent" id="badge_{{ worker['id'] }}">
+                                Absent (0)
+                            </span>
+                        {% endif %}
+                    {% else %}
+                        <span class="status-badge unmarked" id="badge_{{ worker['id'] }}">
+                            Pending
+                        </span>
+                    {% endif %}
+                </div>
+
+                <!-- 4 Large Tappable Boxes -->
+                <div class="boxes-grid">
+                    <button
+                        type="button"
+                        class="att-box all-box {% if is_all %}checked{% endif %}"
+                        data-type="all"
+                        onclick="toggleBox(this)"
+                    >
+                        <span class="check-square">✓</span>
+                        <span>All</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="att-box {% if worker['morning'] == 1 %}checked{% endif %}"
+                        data-type="morning"
+                        onclick="toggleBox(this)"
+                    >
+                        <span class="check-square">✓</span>
+                        <span>Morning</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="att-box {% if worker['afternoon'] == 1 %}checked{% endif %}"
+                        data-type="afternoon"
+                        onclick="toggleBox(this)"
+                    >
+                        <span class="check-square">✓</span>
+                        <span>Afternoon</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="att-box {% if worker['loading'] == 1 %}checked{% endif %}"
+                        data-type="loading"
+                        onclick="toggleBox(this)"
+                    >
+                        <span class="check-square">✓</span>
+                        <span>Loading</span>
+                    </button>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <h3>No Active Workers</h3>
+                <p style="margin-top:8px;">Add workers from the Workers page first.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    const SELECTED_TRIP = Number(document.body.dataset.selectedTrip || 1);
+    const CURRENT_TRIP_COUNT = Number(document.body.dataset.tripCount || 1);
+    const ATTENDANCE_URL = "{{ url_for('attendance') }}";
+
+    function changeDate() {
+        const selectedDate = document.getElementById("attendanceDate").value;
+        if (selectedDate) {
+            window.location.href = ATTENDANCE_URL + "?date=" + encodeURIComponent(selectedDate);
+        }
+    }
+
+    function shiftDate(days) {
+        const input = document.getElementById("attendanceDate");
+        if (!input || !input.value) return;
+        const parts = input.value.split("-").map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        window.location.href = ATTENDANCE_URL + "?date=" + yyyy + "-" + mm + "-" + dd;
+    }
+
+    function openTripsEditor() {
+        document.getElementById("editTripsBtn").style.display = "none";
+        document.getElementById("tripsEditor").classList.add("open");
+    }
+
+    function closeTripsEditor() {
+        document.getElementById("tripsEditor").classList.remove("open");
+        document.getElementById("editTripsBtn").style.display = "inline-block";
+    }
+
+    async function saveTripCount() {
+        const workDate = document.getElementById("attendanceDate").value;
+        const tripCount = parseInt(document.getElementById("tripsInput").value, 10);
+
+        if (isNaN(tripCount) || tripCount < 1 || tripCount > 10) {
+            alert("Please enter a valid number of trips (1 to 10).");
+            return;
+        }
+
+        if (tripCount < CURRENT_TRIP_COUNT) {
+            const ok = confirm(
+                "Reducing trips to " + tripCount +
+                " will remove any saved attendance and tonnage for Trip " + (tripCount + 1) +
+                " and above on " + workDate + ". Continue?"
+            );
+            if (!ok) return;
+        }
+
+        try {
+            const response = await fetch("/set-daily-trips", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    work_date: workDate,
+                    trip_count: tripCount
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                const nextTrip = Math.min(SELECTED_TRIP, tripCount);
+                window.location.href =
+                    ATTENDANCE_URL + "?date=" + encodeURIComponent(workDate) + "&trip=" + nextTrip;
+            } else {
+                alert(data.error || "Could not update trip count.");
+            }
+        } catch (err) {
+            alert("Connection error while updating trips.");
+        }
+    }
+
+    async function setTrolleyMode(mode) {
+        const workDate = document.getElementById("attendanceDate").value;
+        try {
+            const response = await fetch("/set-trolley-mode", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    work_date: workDate,
+                    trip_no: SELECTED_TRIP,
+                    owner_mode: mode
+                })
+            });
+            const data = await response.json();
+            if (data.success) {
+                document.getElementById("btnTrolleySame").classList.toggle("active", data.owner_mode === "same");
+                document.getElementById("btnTrolleyDiff").classList.toggle("active", data.owner_mode === "different");
+            } else {
+                alert(data.error || "Could not update trolley mode.");
+            }
+        } catch (err) {
+            alert("Connection error while updating trolley mode.");
+        }
+    }
+
+    function syncCardUI(card) {
+        const m = card.dataset.morning === "1";
+        const a = card.dataset.afternoon === "1";
+        const l = card.dataset.loading === "1";
+        const all = m && a && l;
+
+        card.querySelector('[data-type="all"]').classList.toggle("checked", all);
+        card.querySelector('[data-type="morning"]').classList.toggle("checked", m);
+        card.querySelector('[data-type="afternoon"]').classList.toggle("checked", a);
+        card.querySelector('[data-type="loading"]').classList.toggle("checked", l);
+    }
+
+    async function toggleBox(btn) {
+        const card = btn.closest(".worker-card");
+        const workerId = card.dataset.id;
+        const type = btn.dataset.type;
+
+        let m = card.dataset.morning === "1" ? 1 : 0;
+        let a = card.dataset.afternoon === "1" ? 1 : 0;
+        let l = card.dataset.loading === "1" ? 1 : 0;
+
+        if (type === "all") {
+            const nextVal = (m && a && l) ? 0 : 1;
+            m = nextVal;
+            a = nextVal;
+            l = nextVal;
+        } else if (type === "morning") {
+            m = m ? 0 : 1;
+        } else if (type === "afternoon") {
+            a = a ? 0 : 1;
+        } else if (type === "loading") {
+            l = l ? 0 : 1;
+        }
+
+        card.dataset.morning = String(m);
+        card.dataset.afternoon = String(a);
+        card.dataset.loading = String(l);
+        syncCardUI(card);
+
+        const badge = document.getElementById("badge_" + workerId);
+        badge.className = "status-badge saving";
+        badge.textContent = "Saving...";
+
+        const workDate = document.getElementById("attendanceDate").value;
+
+        try {
+            const response = await fetch("/save-worker-attendance", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    worker_id: workerId,
+                    work_date: workDate,
+                    trip_no: SELECTED_TRIP,
+                    morning: m,
+                    loading: l,
+                    afternoon: a
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                card.dataset.morning = String(data.morning);
+                card.dataset.afternoon = String(data.afternoon);
+                card.dataset.loading = String(data.loading);
+                syncCardUI(card);
+
+                if (data.sessions > 0) {
+                    badge.className = "status-badge present";
+                    badge.textContent = data.sessions + (data.sessions === 1 ? " Session" : " Sessions");
+                } else {
+                    badge.className = "status-badge absent";
+                    badge.textContent = "Absent (0)";
+                }
+            } else {
+                alert(data.error || "Failed to save attendance.");
+                badge.className = "status-badge unmarked";
+                badge.textContent = "Retry";
+            }
+        } catch (err) {
+            alert("Connection error while saving attendance.");
+            badge.className = "status-badge unmarked";
+            badge.textContent = "Retry";
+        }
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>Tonnage - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 24px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 13px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            padding: 7px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 19px;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .card {
+            background: white;
+            border: 1px solid #e1eae5;
+            border-radius: 10px;
+            padding: 13px 15px;
+        }
+
+        /* Pending Weighment Quick-Jump Strip */
+        .pending-strip {
+            background: #fffbeb;
+            border: 1px solid #f5d061;
+            border-radius: 10px;
+            padding: 10px 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .pending-strip-title {
+            font-size: 12.5px;
+            font-weight: bold;
+            color: #854d0e;
+        }
+
+        .pending-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .pending-chip {
+            text-decoration: none;
+            background: #fef3c7;
+            color: #78350f;
+            border: 1px solid #f59e0b;
+            padding: 5px 10px;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .pending-chip.active-chip {
+            background: #d97706;
+            color: white;
+            border-color: #d97706;
+        }
+
+        /* Status Banner */
+        .trip-status-banner {
+            padding: 9px 13px;
+            border-radius: 9px;
+            font-size: 12.5px;
+            font-weight: bold;
+            line-height: 1.3;
+        }
+
+        .trip-status-banner.waiting {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #f59e0b;
+        }
+
+        .trip-status-banner.saved {
+            background: #e0f5e7;
+            color: #146c3a;
+            border: 1px solid #a7dfbe;
+        }
+
+        .trip-status-banner.no-att {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f5bcbc;
+        }
+
+        /* Rate & Commission Top Box */
+        .rate-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: nowrap;
+            gap: 10px;
+        }
+
+        .rate-values {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .rate-item {
+            min-width: 0;
+        }
+
+        .rate-item span {
+            display: block;
+            font-size: 11.5px;
+            color: #666;
+            margin-bottom: 2px;
+            white-space: nowrap;
+        }
+
+        .rate-item strong {
+            font-size: 16.5px;
+            color: #174d35;
+            white-space: nowrap;
+        }
+
+        .edit-btn {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            padding: 7px 14px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .rate-editor {
+            display: none;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+
+        .rate-editor.open {
+            display: flex;
+        }
+
+        .mini-field {
+            flex: 1;
+            min-width: 110px;
+        }
+
+        .mini-field label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .mini-field input {
+            width: 100%;
+            padding: 8px 9px;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .editor-btns {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .save-mini-btn {
+            background: #176b45;
+            color: white;
+            border: none;
+            padding: 9px 14px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .cancel-mini-btn {
+            background: #eef1ef;
+            color: #333;
+            border: none;
+            padding: 9px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Date Bar */
+        .date-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: white;
+            border: 1px solid #e1eae5;
+            padding: 8px 10px;
+            border-radius: 10px;
+        }
+
+        .date-step-btn {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            width: 38px;
+            height: 36px;
+            border-radius: 6px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .date-bar input[type="date"] {
+            background: #f9fbfa;
+            color: #222;
+            border: 1px solid #ccc;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 6px;
+            font-size: 14.5px;
+            font-weight: bold;
+            flex: 1;
+            min-width: 0;
+            max-width: 240px;
+            text-align: center;
+        }
+
+        /* Trip Tabs */
+        .trip-columns {
+            display: flex;
+            gap: 7px;
+        }
+
+        .trip-col-btn {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            text-decoration: none;
+            padding: 8px 6px;
+            border-radius: 8px;
+            background: white;
+            border: 1.5px solid #d5e2da;
+            color: #174d35;
+            font-size: 13.5px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .trip-col-btn.active {
+            background: #176b45;
+            border-color: #176b45;
+            color: white;
+        }
+
+        /* 2-Trolley Selector (Shown only when Different is selected in Attendance) */
+        .trolley-columns {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .trolley-btn {
+            text-decoration: none;
+            background: white;
+            border: 1.5px solid #cbd9d1;
+            border-radius: 9px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            color: #174d35;
+        }
+
+        .trolley-btn.active {
+            background: #e6f5ec;
+            border-color: #176b45;
+            box-shadow: inset 0 0 0 1px #176b45;
+        }
+
+        .trolley-btn-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            font-size: 13.5px;
+            font-weight: 800;
+        }
+
+        .trolley-btn-sub {
+            font-size: 11.5px;
+            color: #4b5d53;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Tonnage Input */
+        .section-title {
+            font-size: 15px;
+            font-weight: bold;
+            color: #174d35;
+            margin-bottom: 9px;
+        }
+
+        .owner-comm-row {
+            display: grid;
+            grid-template-columns: 1.4fr 1fr;
+            gap: 10px;
+            margin-bottom: 9px;
+        }
+
+        /* Previous Date Owner Suggestion Chips */
+        .owner-suggest-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: -2px 0 9px;
+        }
+
+        .owner-suggest-label {
+            font-size: 11.5px;
+            font-weight: bold;
+            color: #4b5d53;
+            white-space: nowrap;
+        }
+
+        .owner-suggest-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .owner-suggest-chip {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #b9d7c5;
+            padding: 4px 10px;
+            border-radius: 14px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .owner-suggest-chip:active {
+            transform: scale(0.96);
+        }
+
+        .weight-inputs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .weight-box label {
+            display: block;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .weight-box input {
+            width: 100%;
+            padding: 9px 11px;
+            border: 1px solid #bbb;
+            border-radius: 8px;
+            font-size: 15.5px;
+            font-weight: bold;
+        }
+
+        .calc-lines {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            background: #f7faf8;
+            border: 1px solid #e1eae5;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 11px;
+        }
+
+        .calc-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 13.5px;
+        }
+
+        .calc-row.highlight {
+            padding-top: 6px;
+            border-top: 1px solid #dce6e0;
+            font-weight: bold;
+            font-size: 14.5px;
+            color: #174d35;
+        }
+
+        .save-btn {
+            width: 100%;
+            background: #176b45;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 9px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .save-btn:hover {
+            background: #104c31;
+        }
+
+        .session-summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .status-msg {
+            margin-top: 8px;
+            font-size: 13px;
+            font-weight: bold;
+            color: #146c3a;
+        }
+
+        .status-msg:empty {
+            display: none;
+            margin-top: 0;
+        }
+
+        /* ================= COMPACT ONE-SCREEN MOBILE LAYOUT ================= */
+        @media (max-width: 600px) {
+            body { padding-bottom: 10px; }
+            .top-header { padding: 9px 12px; }
+            .top-header h1 { font-size: 17px; }
+            .nav-btn { padding: 6px 10px; font-size: 12.5px; }
+            .container { padding: 8px 10px; gap: 7px; }
+            .pending-strip { padding: 7px 10px; gap: 5px; }
+            .pending-strip-title { font-size: 11.5px; }
+            .pending-chip { padding: 4px 8px; font-size: 11px; }
+            .card { padding: 9px 11px; }
+            .rate-header { gap: 8px; }
+            .rate-values { gap: 14px; }
+            .rate-item span { font-size: 10.5px; margin-bottom: 1px; }
+            .rate-item strong { font-size: 15px; }
+            .edit-btn { padding: 6px 12px; font-size: 12px; }
+            .date-bar { padding: 6px 8px; }
+            .date-step-btn { width: 34px; height: 32px; font-size: 18px; }
+            .date-bar input[type="date"] { height: 32px; font-size: 13.5px; }
+            .trolley-btn { padding: 6px 8px; }
+            .trolley-btn-top { font-size: 12.5px; }
+            .trolley-btn-sub { font-size: 10.5px; }
+            .trip-status-banner { padding: 7px 10px; font-size: 11.5px; }
+            .section-title { font-size: 13.5px; margin-bottom: 6px; }
+            .owner-comm-row, .weight-inputs { gap: 8px; margin-bottom: 7px; }
+            .owner-suggest-row { gap: 5px; margin: -2px 0 7px; }
+            .owner-suggest-label { font-size: 10.5px; }
+            .owner-suggest-chip { padding: 3px 8px; font-size: 11px; }
+            .weight-box label { font-size: 11px; margin-bottom: 3px; }
+            .weight-box input { padding: 7px 9px; font-size: 14.5px; }
+            .calc-lines { padding: 7px 10px; gap: 4px; margin-bottom: 8px; }
+            .calc-row { font-size: 12px; }
+            .calc-row.highlight { padding-top: 5px; font-size: 13px; }
+            .save-btn { padding: 10px; font-size: 14px; }
+            .session-summary { font-size: 12.5px; }
+        }
+
+        /* ================= DARK THEME ================= */
+        body.dark-theme { background: #0d110f; color: #e6efe9; }
+        body.dark-theme .top-header { background: #0b2418; border-bottom: 1px solid #1c2e24; }
+        body.dark-theme .card, body.dark-theme .date-bar { background: #161c19; border-color: #26322c; color: #e6efe9; }
+        body.dark-theme .pending-strip { background: #271f0e; border-color: #6b4c12; }
+        body.dark-theme .pending-strip-title { color: #fcd34d; }
+        body.dark-theme .pending-chip { background: #362a12; color: #fde68a; border-color: #855e14; }
+        body.dark-theme .pending-chip.active-chip { background: #d97706; color: white; }
+        body.dark-theme .trip-status-banner.waiting { background: #2c210e; color: #fcd34d; border-color: #6b4c12; }
+        body.dark-theme .trip-status-banner.saved { background: #133322; color: #86efac; border-color: #225439; }
+        body.dark-theme .trip-status-banner.no-att { background: #301515; color: #fca5a5; border-color: #6e2626; }
+        body.dark-theme .rate-item span, body.dark-theme .trolley-btn-sub, body.dark-theme .owner-suggest-label { color: #93a69b; }
+        body.dark-theme .rate-item strong, body.dark-theme .section-title, body.dark-theme .calc-row.highlight { color: #86efac; }
+        body.dark-theme .edit-btn, body.dark-theme .date-step-btn, body.dark-theme .owner-suggest-chip {
+            background: #183627; color: #86efac; border-color: #25523b;
+        }
+        body.dark-theme .date-bar input[type="date"], body.dark-theme .weight-box input, body.dark-theme .mini-field input {
+            background: #0d110f; color: #e6efe9; border-color: #2f3f37;
+        }
+        body.dark-theme .trip-col-btn, body.dark-theme .trolley-btn { background: #161c19; border-color: #26322c; color: #d7ebe0; }
+        body.dark-theme .trip-col-btn.active { background: #176b45; border-color: #176b45; color: white; }
+        body.dark-theme .trolley-btn.active { background: #153826; border-color: #2b8a58; color: #86efac; box-shadow: none; }
+        body.dark-theme .calc-lines { background: #101613; border-color: #26322c; }
+        body.dark-theme .calc-row.highlight, body.dark-theme .rate-editor { border-top-color: #26322c; }
+        body.dark-theme .cancel-mini-btn { background: #232d28; color: #e6efe9; }
+    </style>
+</head>
+
+<body
+    data-selected-trip="{{ selected_trip }}"
+    data-selected-trolley="{{ selected_trolley }}"
+    data-is-split="{{ '1' if is_split else '0' }}"
+    data-active-rate="{{ rate_per_ton }}"
+>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Tonnage</h1>
+        <a href="{{ url_for('workers', date=selected_date) }}" class="nav-btn">Workers</a>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- Pending Weighment Quick-Jump Strip -->
+    {% if pending_tonnage %}
+    <div class="pending-strip">
+        <div class="pending-strip-title">⏳ Pending Factory Weight Slips (Tap to select):</div>
+        <div class="pending-chips">
+            {% for item in pending_tonnage %}
+            <a
+                href="{{ url_for('tonnage', date=item['work_date'], trip=item['trip_no'], trolley=1) }}"
+                class="pending-chip {% if item['work_date'] == selected_date and item['trip_no'] == selected_trip %}active-chip{% endif %}"
+            >
+                {{ item['work_date'] }} · Trip {{ item['trip_no'] }} ({{ item['total_sessions'] }} Sess)
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Default Rate & Commission Top Bar -->
+    <div class="card">
+        <div class="rate-header">
+            <div class="rate-values">
+                <div class="rate-item">
+                    <span>Rate per Ton</span>
+                    <strong id="displayRate">₹{{ rate_per_ton }}</strong>
+                </div>
+                <div class="rate-item">
+                    <span>Default Comm</span>
+                    <strong id="displayCommission">₹{{ default_commission }}</strong>
+                </div>
+            </div>
+
+            <button type="button" class="edit-btn" id="editRateBtn" onclick="openRateEditor()">
+                Edit
+            </button>
+        </div>
+
+        <div class="rate-editor" id="rateEditor">
+            <div class="mini-field">
+                <label for="rateInput">Rate per Ton (₹)</label>
+                <input type="number" step="0.01" id="rateInput" value="{{ default_rate }}">
+            </div>
+            <div class="mini-field">
+                <label for="commissionInput">Default Commission (₹)</label>
+                <input type="number" step="0.01" id="commissionInput" value="{{ default_commission }}">
+            </div>
+            <div class="editor-btns">
+                <button type="button" class="save-mini-btn" onclick="saveRateCommission()">Save</button>
+                <button type="button" class="cancel-mini-btn" onclick="closeRateEditor()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date Bar -->
+    <div class="date-bar">
+        <button type="button" class="date-step-btn" onclick="shiftDate(-1)" title="Previous Day">‹</button>
+        <input
+            type="date"
+            id="tonnageDate"
+            value="{{ selected_date }}"
+            onchange="changeDate()"
+        >
+        <button type="button" class="date-step-btn" onclick="shiftDate(1)" title="Next Day">›</button>
+    </div>
+
+    <!-- Trip Tabs -->
+    {% if trip_count >= 2 %}
+    <div class="trip-columns">
+        {% for t in range(1, trip_count + 1) %}
+        <a
+            href="{{ url_for('tonnage', date=selected_date, trip=t, trolley=1) }}"
+            class="trip-col-btn {% if t == selected_trip %}active{% endif %}"
+        >
+            Trip {{ t }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- 2-Trolley Selector (Shown ONLY when "Different" is selected in Attendance) -->
+    {% if is_split %}
+    <div class="trolley-columns">
+        {% for tno in [1, 2] %}
+        {% set tinfo = trolleys[tno] %}
+        <a
+            href="{{ url_for('tonnage', date=selected_date, trip=selected_trip, trolley=tno) }}"
+            class="trolley-btn {% if tno == selected_trolley %}active{% endif %}"
+            id="trolleyTab_{{ tno }}"
+        >
+            <div class="trolley-btn-top">
+                <span>Trolley {{ tno }}</span>
+                <span id="trolleyTabTons_{{ tno }}">{{ "%.3f"|format(tinfo['total_tons']) }} T</span>
+            </div>
+            <span class="trolley-btn-sub" id="trolleyTabOwner_{{ tno }}">
+                {{ tinfo['owner_name'] or 'Owner not entered' }} · Comm ₹{{ "%g"|format(tinfo['commission']) }}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Status Banner -->
+    {% if trip_total_tons > 0 %}
+    <div class="trip-status-banner saved" id="tripStatusBanner">
+        ✓ Trip {{ selected_trip }} Total: {{ "%.3f"|format(trip_total_tons) }} T (₹{{ "%.2f"|format(trip_total_amount) }}) — {{ trip_sessions }} session(s)
+    </div>
+    {% elif trip_sessions > 0 %}
+    <div class="trip-status-banner waiting" id="tripStatusBanner">
+        ⏳ Attendance ready ({{ trip_sessions }} sessions, Trip {{ selected_trip }}) — Enter {% if is_split %}Trolley {{ selected_trolley }} {% endif %}weight below
+    </div>
+    {% else %}
+    <div class="trip-status-banner no-att" id="tripStatusBanner">
+        ! No attendance marked for {{ selected_date }} (Trip {{ selected_trip }}) yet
+    </div>
+    {% endif %}
+
+    <!-- Enter Tonnage & Owner -->
+    <div class="card">
+        <div class="section-title">
+            {% if is_split %}
+                Trip {{ selected_trip }} · Trolley {{ selected_trolley }} — {{ selected_date }}
+            {% else %}
+                Enter Tonnage — {{ selected_date }} {% if trip_count >= 2 %}(Trip {{ selected_trip }}){% endif %}
+            {% endif %}
+        </div>
+
+        <div class="owner-comm-row">
+            <div class="weight-box">
+                <label for="ownerNameInput">
+                    {% if is_split %}Trolley {{ selected_trolley }} Owner{% else %}Owner Name{% endif %}
+                </label>
+                <input
+                    type="text"
+                    id="ownerNameInput"
+                    list="ownerSuggestions"
+                    placeholder="e.g. Basu"
+                    value="{{ owner_name }}"
+                >
+                {% if owner_suggestions %}
+                <datalist id="ownerSuggestions">
+                    {% for name in owner_suggestions %}
+                    <option value="{{ name }}"></option>
+                    {% endfor %}
+                </datalist>
+                {% endif %}
+            </div>
+
+            <div class="weight-box">
+                <label for="trolleyCommInput">Commission (₹)</label>
+                <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="trolleyCommInput"
+                    value="{{ commission }}"
+                    oninput="recalcPreview()"
+                >
+            </div>
+        </div>
+
+        {% if prev_owner_names %}
+        <div class="owner-suggest-row">
+            <span class="owner-suggest-label">Prev ({{ prev_owner_date }}):</span>
+            <div class="owner-suggest-chips">
+                {% for name in prev_owner_names %}
+                <button
+                    type="button"
+                    class="owner-suggest-chip"
+                    data-owner="{{ name }}"
+                    onclick="useSuggestedOwner(this)"
+                    title="Tap to fill owner name"
+                >
+                    {{ name }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="weight-inputs">
+            <div class="weight-box">
+                <label for="tonsInput">Tons</label>
+                <input
+                    type="number"
+                    id="tonsInput"
+                    min="0"
+                    value="{{ tons }}"
+                    onfocus="clearZero(this)"
+                    onblur="restoreZero(this)"
+                    oninput="handleTonsInput(this)"
+                >
+            </div>
+
+            <div class="weight-box">
+                <label for="kgInput">Kg (0–999)</label>
+                <input
+                    type="number"
+                    id="kgInput"
+                    min="0"
+                    max="999"
+                    value="{{ kg }}"
+                    onfocus="clearZero(this)"
+                    onblur="restoreZero(this)"
+                    oninput="recalcPreview()"
+                >
+            </div>
+        </div>
+
+        <div class="calc-lines">
+            <div class="calc-row">
+                <span>{% if is_split %}Trolley {{ selected_trolley }} Weight:{% else %}Weight:{% endif %}</span>
+                <strong id="weightSummary">{{ "%.3f"|format(total_tons) }} Tons</strong>
+            </div>
+
+            <div class="calc-row">
+                <span>Total Rate for Tonnage:</span>
+                <strong id="tonnageAmountText">₹{{ "%.2f"|format(tonnage_amount) }}</strong>
+            </div>
+
+            <div class="calc-row highlight">
+                <span>Total Rate + Commission:</span>
+                <strong id="totalAmountText">₹{{ "%.2f"|format(total_amount) }}</strong>
+            </div>
+        </div>
+
+        <button type="button" class="save-btn" id="saveTonnageBtn" onclick="saveTonnage()">
+            {% if is_split %}
+                Save Trolley {{ selected_trolley }} &amp; Sync Workers
+            {% else %}
+                Save Tonnage &amp; Sync Workers
+            {% endif %}
+        </button>
+
+        <div class="status-msg" id="statusMsg"></div>
+    </div>
+
+    <!-- Trip Session & Per-Session Rate Summary -->
+    <div class="card">
+        <div class="session-summary">
+            <span>Trip Sessions: <strong id="tripSessionsText">{{ trip_sessions }}</strong></span>
+            <span>Per Session: <strong id="perSessionText">₹{{ per_session }}</strong></span>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const SELECTED_TRIP = parseInt(document.body.dataset.selectedTrip || "1", 10);
+    const SELECTED_TROLLEY = parseInt(document.body.dataset.selectedTrolley || "1", 10);
+    const IS_SPLIT = document.body.dataset.isSplit === "1";
+    const ACTIVE_RATE = parseFloat(document.body.dataset.activeRate || "0");
+
+    function useSuggestedOwner(btn) {
+        const name = btn.dataset.owner || "";
+        const input = document.getElementById("ownerNameInput");
+        if (input) {
+            input.value = name;
+            input.focus();
+        }
+    }
+
+    function clearZero(el) {
+        if (el.value === "0") el.value = "";
+    }
+
+    function restoreZero(el) {
+        if (el.value.trim() === "") {
+            el.value = "0";
+            recalcPreview();
+        }
+    }
+
+    function handleTonsInput(el) {
+        if (el.value.length > 1 && el.value.startsWith("0")) {
+            el.value = el.value.replace(/^0+/, "");
+        }
+        recalcPreview();
+        if (el.value.length >= 2) {
+            document.getElementById("kgInput").focus();
+        }
+    }
+
+    function changeDate() {
+        const d = document.getElementById("tonnageDate").value;
+        if (d) {
+            window.location.href = "{{ url_for('tonnage') }}?date=" + encodeURIComponent(d) + "&trip=1&trolley=1";
+        }
+    }
+
+    function shiftDate(days) {
+        const input = document.getElementById("tonnageDate");
+        if (!input.value) return;
+        const parts = input.value.split("-").map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        window.location.href = "{{ url_for('tonnage') }}?date=" + yyyy + "-" + mm + "-" + dd + "&trip=1&trolley=1";
+    }
+
+    function openRateEditor() {
+        document.getElementById("editRateBtn").style.display = "none";
+        document.getElementById("rateEditor").classList.add("open");
+    }
+
+    function closeRateEditor() {
+        document.getElementById("rateEditor").classList.remove("open");
+        document.getElementById("editRateBtn").style.display = "inline-block";
+    }
+
+    async function saveRateCommission() {
+        const rate = parseFloat(document.getElementById("rateInput").value);
+        const comm = parseFloat(document.getElementById("commissionInput").value);
+
+        if (isNaN(rate) || rate <= 0 || isNaN(comm) || comm < 0) {
+            alert("Enter a valid rate (> 0) and commission (>= 0).");
+            return;
+        }
+
+        try {
+            const res = await fetch("/save-rate-commission", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rate_per_ton: rate, commission: comm })
+            });
+            const data = await res.json();
+            if (data.success) {
+                window.location.reload();
+            } else {
+                alert(data.error || "Could not save rate/commission.");
+            }
+        } catch (err) {
+            alert("Connection error while saving rate/commission.");
+        }
+    }
+
+    function recalcPreview() {
+        const tons = parseInt(document.getElementById("tonsInput").value, 10) || 0;
+        const kg = parseInt(document.getElementById("kgInput").value, 10) || 0;
+        const comm = parseFloat(document.getElementById("trolleyCommInput").value) || 0;
+        const totalTons = tons + (kg / 1000);
+
+        document.getElementById("weightSummary").textContent = totalTons.toFixed(3) + " Tons";
+
+        if (totalTons > 0) {
+            const tonAmt = totalTons * ACTIVE_RATE;
+            const totAmt = tonAmt + comm;
+            document.getElementById("tonnageAmountText").textContent = "₹" + tonAmt.toFixed(2);
+            document.getElementById("totalAmountText").textContent = "₹" + totAmt.toFixed(2);
+        } else {
+            document.getElementById("tonnageAmountText").textContent = "₹0.00";
+            document.getElementById("totalAmountText").textContent = "₹0.00";
+        }
+    }
+
+    async function saveTonnage() {
+        const workDate = document.getElementById("tonnageDate").value;
+        const ownerName = document.getElementById("ownerNameInput").value.trim();
+        const commVal = document.getElementById("trolleyCommInput").value.trim();
+        const tonsVal = document.getElementById("tonsInput").value.trim();
+        const kgVal = document.getElementById("kgInput").value.trim();
+
+        const commission = commVal === "" ? 0 : parseFloat(commVal);
+        const tons = tonsVal === "" ? 0 : parseInt(tonsVal, 10);
+        const kg = kgVal === "" ? 0 : parseInt(kgVal, 10);
+
+        if (isNaN(tons) || tons < 0 || isNaN(kg) || kg < 0 || kg >= 1000 || isNaN(commission) || commission < 0) {
+            alert("Enter valid Tons (>= 0), Kg (0 to 999), and Commission (>= 0).");
+            return;
+        }
+
+        const btn = document.getElementById("saveTonnageBtn");
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+
+        try {
+            const res = await fetch("/save-tonnage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    work_date: workDate,
+                    trip_no: SELECTED_TRIP,
+                    trolley_no: IS_SPLIT ? SELECTED_TROLLEY : 1,
+                    is_split: IS_SPLIT,
+                    owner_name: ownerName,
+                    tons: tons,
+                    kg: kg,
+                    rate_per_ton: ACTIVE_RATE,
+                    commission: commission
+                })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                document.getElementById("weightSummary").textContent = Number(data.total_tons).toFixed(3) + " Tons";
+                document.getElementById("tonnageAmountText").textContent = "₹" + Number(data.tonnage_amount).toFixed(2);
+                document.getElementById("totalAmountText").textContent = "₹" + Number(data.total_amount).toFixed(2);
+                document.getElementById("tripSessionsText").textContent = data.trip_sessions;
+                document.getElementById("perSessionText").textContent = "₹" + data.per_session;
+                document.getElementById("statusMsg").textContent = IS_SPLIT
+                    ? `Saved Trolley ${SELECTED_TROLLEY}${ownerName ? " (" + ownerName + ")" : ""} and synced to Workers.`
+                    : `Saved${ownerName ? " (" + ownerName + ")" : ""} and synced to Workers & Daily Wages.`;
+
+                if (IS_SPLIT) {
+                    const tabTons = document.getElementById(`trolleyTabTons_${SELECTED_TROLLEY}`);
+                    const tabOwner = document.getElementById(`trolleyTabOwner_${SELECTED_TROLLEY}`);
+                    if (tabTons) tabTons.textContent = Number(data.total_tons).toFixed(3) + " T";
+                    if (tabOwner) tabOwner.textContent = `${ownerName || "Owner not entered"} · Comm ₹${commission}`;
+                }
+
+                const banner = document.getElementById("tripStatusBanner");
+                if (banner) {
+                    banner.className = "trip-status-banner saved";
+                    banner.textContent =
+                        `✓ Trip ${SELECTED_TRIP} Total: ${Number(data.trip_total_tons).toFixed(3)} T (₹${Number(data.trip_total_amount).toFixed(2)}) — ${data.trip_sessions} session(s)`;
+                }
+            } else {
+                alert(data.error || "Failed to save tonnage.");
+            }
+        } catch (err) {
+            alert("Connection error while saving tonnage.");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = IS_SPLIT
+                ? `Save Trolley ${SELECTED_TROLLEY} & Sync Workers`
+                : "Save Tonnage & Sync Workers";
+        }
+    }
+</script>
+
+</body>
+</html>

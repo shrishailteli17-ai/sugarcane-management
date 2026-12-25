@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>Daily Report - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 36px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 12px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 18px;
+            text-align: center;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .date-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.14);
+            padding: 7px 9px;
+            border-radius: 8px;
+        }
+
+        .date-step-btn {
+            background: rgba(255, 255, 255, 0.22);
+            color: white;
+            border: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 6px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .date-bar input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 6px;
+            font-size: 14.5px;
+            font-weight: bold;
+            flex: 1;
+            min-width: 0;
+            max-width: 220px;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1050px;
+            margin: 0 auto;
+            padding: 12px 14px;
+        }
+
+        .table-wrap {
+            width: 100%;
+            background: white;
+            border: 1px solid #d4e0d9;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        table.report-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .report-table th,
+        .report-table td {
+            border: 1px solid #d4e0d9;
+            padding: 10px 12px;
+            vertical-align: middle;
+        }
+
+        .report-table thead th {
+            background: #eef6f1;
+            color: #174d35;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        /* Balanced column widths: 8% + 48% + 20% + 24% = 100% */
+        .col-sl {
+            width: 8%;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .col-worker {
+            width: 48%;
+            text-align: left;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+
+        .col-session {
+            width: 20%;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14.5px;
+        }
+
+        .col-wage {
+            width: 24%;
+            text-align: right;
+            font-weight: bold;
+            font-size: 15px;
+            color: #174d35;
+            white-space: nowrap;
+        }
+
+        /* Full-width table summary header rows */
+        .date-banner-cell {
+            background: #174d35 !important;
+            color: #ffffff !important;
+            padding: 11px 12px !important;
+            text-align: center !important;
+        }
+
+        .big-date {
+            font-size: 21px;
+            font-weight: bold;
+            letter-spacing: 0.6px;
+            display: block;
+        }
+
+        .tonnage-banner-cell {
+            background: #e4f3ea !important;
+            color: #12442c !important;
+            font-size: 14.5px;
+            padding: 9px 12px !important;
+            text-align: center !important;
+        }
+
+        .tonnage-calc-cell {
+            background: #f5fbf7 !important;
+            color: #1f4d36 !important;
+            font-size: 13.5px;
+            font-weight: normal !important;
+            line-height: 1.55;
+            padding: 9px 12px !important;
+            text-align: center !important;
+            word-wrap: break-word;
+        }
+
+        .tonnage-calc-cell strong {
+            color: #12442c;
+            font-size: 14.5px;
+        }
+
+        .calc-grand-total {
+            margin-top: 5px;
+            border-top: 1px dashed #b7d3c2;
+            padding-top: 5px;
+        }
+
+        .pending-text {
+            color: #b45309;
+            font-weight: bold;
+        }
+
+        .worker-en {
+            font-size: 15px;
+            font-weight: bold;
+            color: #222;
+            display: block;
+            line-height: 1.25;
+        }
+
+        .worker-kn {
+            font-size: 13px;
+            color: #5c6b63;
+            display: block;
+            margin-top: 2px;
+            line-height: 1.25;
+        }
+
+        .trip-note {
+            font-size: 11px;
+            color: #5f6f66;
+            font-weight: normal;
+            margin-top: 3px;
+            line-height: 1.25;
+        }
+
+        .report-table tfoot td {
+            background: #eef6f1;
+            color: #174d35;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        .empty-row {
+            text-align: center;
+            padding: 26px 12px !important;
+            color: #666;
+        }
+
+        /* ================= MOBILE ZERO-SCROLL TABLE (<= 600px) ================= */
+        @media (max-width: 600px) {
+            .top-header {
+                padding: 10px 10px;
+            }
+
+            .top-header h1 {
+                font-size: 16.5px;
+            }
+
+            .nav-btn {
+                padding: 6px 10px;
+                font-size: 12.5px;
+            }
+
+            .container {
+                padding: 10px 8px;
+            }
+
+            .report-table th,
+            .report-table td {
+                padding: 8px 5px;
+            }
+
+            .col-sl {
+                width: 11%;
+                font-size: 12.5px;
+            }
+
+            .col-worker {
+                width: 47%;
+            }
+
+            .col-session {
+                width: 18%;
+                font-size: 13px;
+            }
+
+            .col-wage {
+                width: 24%;
+                font-size: 13px;
+            }
+
+            .report-table thead tr.col-heads th {
+                font-size: 11px;
+                padding: 8px 4px;
+            }
+
+            .date-banner-cell {
+                padding: 9px 8px !important;
+            }
+
+            .big-date {
+                font-size: 18px;
+            }
+
+            .tonnage-banner-cell {
+                font-size: 13px;
+                padding: 7px 8px !important;
+            }
+
+            .tonnage-calc-cell {
+                font-size: 12px;
+                padding: 7px 8px !important;
+                line-height: 1.45;
+            }
+
+            .tonnage-calc-cell strong {
+                font-size: 13px;
+            }
+
+            .worker-en {
+                font-size: 13.5px;
+            }
+
+            .worker-kn {
+                font-size: 11.5px;
+            }
+
+            .trip-note {
+                font-size: 10px;
+            }
+
+            .report-table tfoot td {
+                font-size: 13px;
+                padding: 9px 5px;
+            }
+        }
+
+        /* Print styles */
+        @media print {
+            .top-header {
+                position: static;
+                background: white;
+                color: black;
+                padding: 0 0 10px 0;
+            }
+            .header-row .nav-btn,
+            .date-bar {
+                display: none !important;
+            }
+            body {
+                background: white;
+                color: black;
+                padding: 0;
+            }
+            .container {
+                max-width: 100%;
+                padding: 0;
+            }
+            .table-wrap {
+                border: none;
+                border-radius: 0;
+            }
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .date-bar input[type="date"] {
+            background: #161c19;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .table-wrap {
+            background: #161c19;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .report-table th,
+        body.dark-theme .report-table td {
+            border-color: #26322c;
+        }
+
+        body.dark-theme .report-table thead th,
+        body.dark-theme .report-table tfoot td {
+            background: #101613;
+            color: #86efac;
+        }
+
+        body.dark-theme .date-banner-cell {
+            background: #0b2418 !important;
+            color: #ffffff !important;
+        }
+
+        body.dark-theme .tonnage-banner-cell {
+            background: #153123 !important;
+            color: #86efac !important;
+        }
+
+        body.dark-theme .tonnage-calc-cell {
+            background: #122119 !important;
+            color: #cde3d5 !important;
+        }
+
+        body.dark-theme .tonnage-calc-cell strong,
+        body.dark-theme .col-wage {
+            color: #86efac;
+        }
+
+        body.dark-theme .calc-grand-total {
+            border-top-color: #2f4d3d;
+        }
+
+        body.dark-theme .worker-en {
+            color: #f0f7f3;
+        }
+
+        body.dark-theme .worker-kn,
+        body.dark-theme .trip-note {
+            color: #93a69b;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Daily Report</h1>
+        <button type="button" class="nav-btn" onclick="window.print()">🖨️ Print</button>
+    </div>
+
+    <div class="date-bar">
+        <button type="button" class="date-step-btn" onclick="shiftDate(-1)" title="Previous Day">‹</button>
+        <input
+            type="date"
+            id="reportDate"
+            value="{{ selected_date }}"
+            onchange="changeDate()"
+        >
+        <button type="button" class="date-step-btn" onclick="shiftDate(1)" title="Next Day">›</button>
+    </div>
+</div>
+
+<div class="container">
+    <div class="table-wrap">
+        <table class="report-table">
+            <thead>
+                <!-- Row 1: Full-width Date Banner -->
+                <tr>
+                    <th colspan="4" class="date-banner-cell">
+                        <span class="big-date">{{ display_date }}</span>
+                    </th>
+                </tr>
+
+                <!-- Row 2: Full-width Tonnage Banner -->
+                <tr>
+                    <th colspan="4" class="tonnage-banner-cell">
+                        {% if tonnage_entries %}
+                            {% if tonnage_entries|length == 1 %}
+                                {% set t = tonnage_entries[0] %}
+                                Tonnage: {{ t['tons'] }} Ton {{ t['kg'] }} Kg ({{ "%.3f"|format(t['total_tons']) }} T)
+                            {% else %}
+                                Total Tonnage: {{ "%.3f"|format(total_tons_day) }} Tons ({{ tonnage_entries|length }} Trips)
+                            {% endif %}
+                        {% else %}
+                            <span class="pending-text">Tonnage: Pending (Not Entered Yet)</span>
+                        {% endif %}
+                    </th>
+                </tr>
+
+                <!-- Row 3: Full-width Amount Calculation -->
+                <tr>
+                    <th colspan="4" class="tonnage-calc-cell">
+                        {% if tonnage_entries %}
+                            {% for t in tonnage_entries %}
+                                <div>
+                                    {% if tonnage_entries|length > 1 %}<b>Trip {{ t['trip_no'] }}:</b> {% endif %}
+                                    {{ "%.3f"|format(t['total_tons']) }} T × ₹{{ "%g"|format(t['rate_per_ton']) }}
+                                    = ₹{{ "%.2f"|format(t['tonnage_amount']) }}
+                                    + ₹{{ "%g"|format(t['commission']) }} Comm
+                                    = <strong>₹{{ "%.2f"|format(t['total_amount']) }}</strong>
+                                </div>
+                            {% endfor %}
+                            {% if tonnage_entries|length > 1 %}
+                                <div class="calc-grand-total">
+                                    <strong>Grand Total Amount: ₹{{ "%.2f"|format(total_amount_day) }}</strong>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <span class="pending-text">Amount calculation will appear once tonnage is saved.</span>
+                        {% endif %}
+                    </th>
+                </tr>
+
+                <!-- Row 4: 4-Column Table Headers -->
+                <tr class="col-heads">
+                    <th class="col-sl">Sl</th>
+                    <th class="col-worker" style="text-align:left;">Worker</th>
+                    <th class="col-session">Sess</th>
+                    <th class="col-wage" style="text-align:right;">Wage</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% if workers %}
+                    {% for worker in workers %}
+                    <tr>
+                        <td class="col-sl">{{ loop.index }}</td>
+                        <td class="col-worker">
+                            <span class="worker-en">{{ worker['english_name'] }}</span>
+                            <span class="worker-kn">{{ worker['kannada_name'] }}</span>
+                        </td>
+                        <td class="col-session">
+                            {% if worker['attendance_id'] %}
+                                {{ worker['present_sessions'] }}
+                            {% else %}
+                                —
+                            {% endif %}
+                            {% if trip_count >= 2 %}
+                                <div class="trip-note">
+                                    {% for t in worker['trips_data'] %}
+                                        T{{ t['trip_no'] }}:{{ t['sessions'] }}{% if not loop.last %} · {% endif %}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="col-wage">
+                            {% if worker['any_tonnage'] %}
+                                ₹{{ worker['total_wage'] }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="4" class="empty-row">No active workers found.</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+
+            {% if workers %}
+            <tfoot>
+                <tr>
+                    <td colspan="2" style="text-align:right;">Total</td>
+                    <td class="col-session">{{ total_gang_sessions }}</td>
+                    <td class="col-wage">₹{{ total_gang_payout }}</td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+
+<script>
+    function changeDate() {
+        const d = document.getElementById("reportDate").value;
+        if (d) {
+            window.location.href = "{{ url_for('daily_report') }}?date=" + encodeURIComponent(d);
+        }
+    }
+
+    function shiftDate(days) {
+        const input = document.getElementById("reportDate");
+        if (!input.value) return;
+        const parts = input.value.split("-").map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        window.location.href = "{{ url_for('daily_report') }}?date=" + yyyy + "-" + mm + "-" + dd;
+    }
+</script>
+
+</body>
+</html>

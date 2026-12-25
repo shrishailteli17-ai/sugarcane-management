@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create New Gang - Sugarcane Management</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f7f4; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); width: 100%; max-width: 400px; }
+        h2 { margin: 0 0 6px; color: #1b5e20; text-align: center; }
+        p.sub { margin: 0 0 18px; color: #555; font-size: 14px; text-align: center; }
+        label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; color: #333; }
+        input { width: 100%; padding: 11px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        .hint { font-size: 12px; color: #666; margin-top: 4px; }
+        button { width: 100%; padding: 12px; margin-top: 18px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button:hover { background: #1b5e20; }
+        .flash { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; text-align: center; }
+        .flash.error { background: #ffebee; color: #c62828; }
+        .flash.success { background: #e8f5e9; color: #2e7d32; }
+        .footer-link { text-align: center; margin-top: 16px; font-size: 14px; }
+        .footer-link a { color: #2e7d32; font-weight: bold; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Create New Gang</h2>
+        <p class="sub">Register your sugarcane gang account</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, msg in messages %}
+                <div class="flash {{ category }}">{{ msg }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST" id="signupForm">
+            <label for="gang_name_en">Gang Name (English)</label>
+            <input type="text" id="gang_name_en" name="gang_name_en" placeholder="e.g., Teli Gang Nandeshwar" required>
+
+            <label for="gang_name_kn">Gang Name (Kannada)</label>
+            <input type="text" id="gang_name_kn" name="gang_name_kn" placeholder="Auto-filled in Kannada" required>
+
+            <label for="mobile">Supervisor Mobile Number</label>
+            <input type="tel" id="mobile" name="mobile" maxlength="10" pattern="[0-9]{10}" placeholder="10-digit mobile number" required>
+
+            <label for="pin">Create Password</label>
+            <input
+                type="password"
+                id="pin"
+                name="pin"
+                minlength="8"
+                placeholder="Min 8 chars, 1 number & 1 symbol"
+                required
+            >
+            <div class="hint">At least 8 characters, including 1 number and 1 symbol (e.g., Gang@2026)</div>
+
+            <label for="confirm_pin">Confirm Password</label>
+            <input
+                type="password"
+                id="confirm_pin"
+                name="confirm_pin"
+                minlength="8"
+                placeholder="Re-enter password"
+                required
+            >
+
+            <button type="submit">Create Gang</button>
+        </form>
+
+        <div class="footer-link">
+            Already registered? <a href="{{ url_for('login') }}">Login here</a>
+        </div>
+    </div>
+
+    <script>
+        let timer;
+        const enInput = document.getElementById("gang_name_en");
+        const knInput = document.getElementById("gang_name_kn");
+        enInput.addEventListener("input", () => {
+            clearTimeout(timer);
+            const text = enInput.value.trim();
+            if (!text) { knInput.value = ""; return; }
+            timer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/transliterate?text=${encodeURIComponent(text)}`);
+                    const data = await res.json();
+                    if (data.kannada) knInput.value = data.kannada;
+                } catch (e) {}
+            }, 350);
+        });
+
+        document.getElementById("signupForm").addEventListener("submit", (e) => {
+            const pwd = document.getElementById("pin").value;
+            const confirmPwd = document.getElementById("confirm_pin").value;
+            const hasDigit = /\d/.test(pwd);
+            const hasSymbol = /[^A-Za-z0-9]/.test(pwd);
+
+            if (pwd.length < 8 || !hasDigit || !hasSymbol) {
+                e.preventDefault();
+                alert("Password must be at least 8 characters and include at least 1 number and 1 symbol.");
+                return;
+            }
+            if (pwd !== confirmPwd) {
+                e.preventDefault();
+                alert("Password and Confirm Password do not match.");
+            }
+        });
+    </script>
+</body>
+</html>

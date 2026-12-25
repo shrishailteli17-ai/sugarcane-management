@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 40px;
+            overflow-x: hidden;
+        }
+
+        .top-header {
+            width: 100%;
+            background: #174d35;
+            color: white;
+            padding: 14px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            border: none;
+            padding: 8px 13px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 19px;
+            text-align: center;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .range-form {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.14);
+            padding: 10px 12px;
+            border-radius: 8px;
+        }
+
+        .range-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .range-group label {
+            font-size: 13px;
+            font-weight: bold;
+            color: #e6f2ec;
+        }
+
+        .range-group input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .load-btn {
+            background: #ffffff;
+            color: #174d35;
+            border: none;
+            height: 36px;
+            padding: 0 18px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .flash-msg {
+            padding: 11px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .flash-msg.error {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f8b4b4;
+        }
+
+        .empty-state {
+            background: white;
+            border: 1px solid #d4e0d9;
+            border-radius: 10px;
+            padding: 48px 20px;
+            text-align: center;
+            color: #5f6f66;
+        }
+
+        .empty-state h3 {
+            color: #174d35;
+            font-size: 17px;
+            margin-bottom: 6px;
+        }
+
+        .action-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .range-label {
+            font-size: 15px;
+            font-weight: bold;
+            color: #174d35;
+        }
+
+        /* Worker Slip Cards Grid */
+        .slips-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .worker-slip {
+            background: #ffffff;
+            border: 1.5px solid #174d35;
+            border-radius: 10px;
+            padding: 16px 18px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .slip-header {
+            border-bottom: 1.5px dashed #cbd8d1;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .worker-en {
+            font-size: 17px;
+            font-weight: bold;
+            color: #174d35;
+            display: block;
+        }
+
+        .worker-kn {
+            font-size: 14.5px;
+            color: #4b5563;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .slip-date {
+            font-size: 12px;
+            color: #5f6f66;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .slip-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .slip-table td {
+            padding: 6px 2px;
+            font-size: 14.5px;
+            vertical-align: middle;
+        }
+
+        .slip-label {
+            color: #1f2937;
+            font-weight: 600;
+        }
+
+        .slip-colon {
+            width: 14px;
+            text-align: center;
+            font-weight: bold;
+            color: #4b5563;
+        }
+
+        .slip-val {
+            text-align: right;
+            font-weight: bold;
+            font-size: 15.5px;
+            color: #111827;
+            white-space: nowrap;
+            min-width: 95px;
+        }
+
+        .slip-val.deduct {
+            color: #b42318;
+        }
+
+        .slip-extra-row td {
+            padding-top: 8px;
+            padding-bottom: 8px;
+        }
+
+        .slip-total-row td {
+            padding-top: 10px;
+            border-top: 1.5px solid #cbd8d1;
+        }
+
+        .blank-input {
+            border: none;
+            background: transparent;
+            color: #111827;
+            font-size: 14.5px;
+            font-weight: 600;
+            height: 24px;
+            outline: none;
+            border-radius: 0;
+        }
+
+        .blank-input-label {
+            width: 100%;
+            max-width: 180px;
+            text-align: left;
+        }
+
+        .blank-input-val {
+            width: 95px;
+            text-align: right;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .slips-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .top-header {
+                padding: 12px;
+            }
+
+            .top-header h1 {
+                font-size: 16px;
+            }
+
+            .nav-btn {
+                padding: 7px 10px;
+                font-size: 12.5px;
+            }
+        }
+
+        /* Print Layout */
+        @page {
+            size: A4 portrait;
+            margin: 10mm;
+        }
+
+        @media print {
+            .top-header,
+            .no-print {
+                display: none !important;
+            }
+
+            body {
+                background: white !important;
+                color: black !important;
+                padding: 0 !important;
+            }
+
+            .container {
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+
+            .slips-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 10px !important;
+            }
+
+            .worker-slip {
+                border: 1.5px solid #000 !important;
+                border-radius: 6px !important;
+                padding: 10px 12px !important;
+            }
+
+            .worker-en {
+                font-size: 14px !important;
+                color: #000 !important;
+            }
+
+            .worker-kn {
+                font-size: 12px !important;
+                color: #222 !important;
+            }
+
+            .slip-table td {
+                padding: 4px 2px !important;
+                font-size: 12px !important;
+            }
+
+            .slip-val {
+                font-size: 12.5px !important;
+            }
+
+            .blank-input {
+                border: none !important;
+                color: #000 !important;
+                font-size: 12px !important;
+                height: 20px !important;
+            }
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .range-group input[type="date"] {
+            background: #161c19;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .empty-state,
+        body.dark-theme .worker-slip {
+            background: #161c19;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .empty-state h3,
+        body.dark-theme .range-label,
+        body.dark-theme .worker-en {
+            color: #86efac;
+        }
+
+        body.dark-theme .worker-kn,
+        body.dark-theme .slip-date,
+        body.dark-theme .slip-colon {
+            color: #93a69b;
+        }
+
+        body.dark-theme .slip-header,
+        body.dark-theme .slip-total-row td {
+            border-color: #26322c;
+        }
+
+        body.dark-theme .slip-label,
+        body.dark-theme .slip-val,
+        body.dark-theme .blank-input {
+            color: #f0f7f3;
+        }
+
+        body.dark-theme .slip-val.deduct {
+            color: #fca5a5;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Worker Report</h1>
+        <div class="header-actions">
+            <button type="button" class="nav-btn" onclick="window.print()">🖨️ Print</button>
+        </div>
+    </div>
+
+    <form method="GET" action="{{ url_for('report') }}" class="range-form">
+        <div class="range-group">
+            <label for="from_date">From</label>
+            <input type="date" id="from_date" name="from_date" value="{{ from_date }}" required>
+        </div>
+
+        <div class="range-group">
+            <label for="to_date">To</label>
+            <input type="date" id="to_date" name="to_date" value="{{ to_date }}" required>
+        </div>
+
+        <button type="submit" class="load-btn">Load</button>
+    </form>
+</div>
+
+<div class="container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if not range_selected %}
+        <div class="empty-state">
+            <h3>Select From Date and To Date</h3>
+            <p>Enter a date range above and click <strong>Load</strong> to view worker slips.</p>
+        </div>
+    {% else %}
+        <div class="action-bar no-print">
+            <div class="range-label">
+                Report Period: {{ display_from }} to {{ display_to }}
+            </div>
+        </div>
+
+        <div class="slips-grid">
+            {% for w in workers_report %}
+            {% set needs_val = (w.get('needs', 0) or 0)|float %}
+            {% set middle_val = (w.get('middle', 0) or 0)|float %}
+            {% set hecchad_val = (w.get('hecchad', 0) or 0)|float %}
+            <div class="worker-slip">
+                <div class="slip-header">
+                    <div>
+                        <span class="worker-en">{{ loop.index }}. {{ w['english_name'] }}</span>
+                        <span class="worker-kn">{{ w['kannada_name'] }}</span>
+                    </div>
+                    <span class="slip-date">{{ display_from }} – {{ display_to }}</span>
+                </div>
+
+                <table class="slip-table">
+                    <tr>
+                        <td class="slip-label">No of Session (ಆಳು)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">{{ w['sessions'] }}</td>
+                    </tr>
+                    <tr>
+                        <td class="slip-label">Payment (ಪಗಾರ)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">₹{{ w['payment'] }}</td>
+                    </tr>
+                    {% if needs_val > 0 %}
+                    <tr>
+                        <td class="slip-label">Worker Needs</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val deduct">-₹{{ "%g"|format(needs_val) }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if middle_val > 0 %}
+                    <tr>
+                        <td class="slip-label">Middle Taken (ನಡಬರಕ ತೆಗೆದುಕೊಂಡಿದ್ದು)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val deduct">-₹{{ "%g"|format(middle_val) }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if hecchad_val > 0 %}
+                    <tr>
+                        <td class="slip-label">Hecchad (ಹೆಚ್ಚದ)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val deduct">-₹{{ "%g"|format(hecchad_val) }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr class="slip-extra-row">
+                        <td class="slip-label">
+                            <input type="text" class="blank-input blank-input-label" aria-label="Other payment note 1">
+                        </td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">
+                            <input type="text" class="blank-input blank-input-val" aria-label="Other payment amount 1">
+                        </td>
+                    </tr>
+                    <tr class="slip-extra-row">
+                        <td class="slip-label">
+                            <input type="text" class="blank-input blank-input-label" aria-label="Other payment note 2">
+                        </td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">
+                            <input type="text" class="blank-input blank-input-val" aria-label="Other payment amount 2">
+                        </td>
+                    </tr>
+                    <tr class="slip-total-row">
+                        <td class="slip-label">Total Payment (ಒಟ್ಟು ಪಗಾರ)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">
+                            <input type="text" class="blank-input blank-input-val" aria-label="Total payment">
+                        </td>
+                    </tr>
+                </table>
+            </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+</div>
+
+</body>
+</html>

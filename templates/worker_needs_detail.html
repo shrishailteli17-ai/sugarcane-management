@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>{{ worker['english_name'] }} - Worker Needs</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 40px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 12px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            padding: 8px 11px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .header-title {
+            text-align: right;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .header-title h1 {
+            font-size: 16.5px;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+
+        .header-title span {
+            font-size: 12.5px;
+            color: #c7e0d2;
+            display: block;
+            margin-top: 2px;
+            word-break: break-word;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .flash-msg {
+            padding: 10px 13px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: bold;
+        }
+
+        .flash-msg.success {
+            background: #e0f5e7;
+            color: #146c3a;
+            border: 1px solid #b5e4c7;
+        }
+
+        .flash-msg.error {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f8b4b4;
+        }
+
+        .card {
+            background: white;
+            border: 1px solid #e1eae5;
+            border-radius: 10px;
+            padding: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: bold;
+            color: #374151;
+            margin-bottom: 5px;
+        }
+
+        .form-group input {
+            width: 100%;
+            height: 42px;
+            padding: 0 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 15px;
+            background: #ffffff;
+            color: #222;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: #174d35;
+        }
+
+        .date-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .date-control input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .date-nav-btn {
+            width: 40px;
+            height: 42px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #eef6f1;
+            color: #174d35;
+            font-size: 19px;
+            font-weight: bold;
+            cursor: pointer;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .save-btn {
+            width: 100%;
+            background: #174d35;
+            color: white;
+            border: none;
+            height: 44px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .remaining-card {
+            background: #fef3c7;
+            border: 1px solid #fcd34d;
+            border-radius: 10px;
+            padding: 14px;
+            text-align: center;
+        }
+
+        .remaining-card.cleared {
+            background: #e0f5e7;
+            border-color: #a7dfbe;
+        }
+
+        .remaining-label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #92400e;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        .remaining-card.cleared .remaining-label {
+            color: #146c3a;
+        }
+
+        .remaining-value {
+            font-size: 26px;
+            font-weight: bold;
+            color: #92400e;
+            margin-top: 3px;
+        }
+
+        .remaining-card.cleared .remaining-value {
+            color: #146c3a;
+        }
+
+        .remaining-sub {
+            font-size: 12.5px;
+            color: #6b5520;
+            margin-top: 5px;
+        }
+
+        .remaining-card.cleared .remaining-sub {
+            color: #1e633b;
+        }
+
+        .section-title {
+            font-size: 15.5px;
+            font-weight: bold;
+            color: #174d35;
+            margin-bottom: 10px;
+        }
+
+        /* Desktop Table */
+        table.history-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .history-table th,
+        .history-table td {
+            border-bottom: 1px solid #e5ece8;
+            padding: 10px 8px;
+            font-size: 14px;
+            text-align: left;
+        }
+
+        .history-table th {
+            background: #eef6f1;
+            color: #174d35;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .tx-amount {
+            color: #b45309;
+            font-weight: bold;
+        }
+
+        .tx-amount.paid {
+            color: #146c3a;
+        }
+
+        .badge-unpaid {
+            display: inline-block;
+            background: #fef3c7;
+            color: #92400e;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .badge-paid {
+            display: inline-block;
+            background: #e0f5e7;
+            color: #146c3a;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .del-btn {
+            background: #fde8e8;
+            color: #b42318;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .empty-text {
+            text-align: center;
+            color: #666;
+            padding: 18px 10px;
+            font-size: 14px;
+        }
+
+        /* Mobile Zero-Scroll List */
+        .mobile-history {
+            display: none;
+        }
+
+        @media (max-width: 600px) {
+            .desktop-table {
+                display: none;
+            }
+
+            .mobile-history {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .tx-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 10px 11px;
+                border: 1px solid #e5ece8;
+                border-radius: 9px;
+                background: #fafcfb;
+            }
+
+            .tx-left {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                min-width: 0;
+                flex: 1;
+            }
+
+            .tx-date {
+                font-size: 13px;
+                font-weight: bold;
+                color: #374151;
+            }
+
+            .tx-meta {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .tx-pill {
+                display: inline-block;
+                padding: 3px 8px;
+                border-radius: 6px;
+                font-size: 13px;
+                font-weight: bold;
+                background: #fef3c7;
+                color: #b45309;
+                white-space: nowrap;
+            }
+
+            .tx-pill.paid {
+                background: #e0f5e7;
+                color: #146c3a;
+            }
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .card {
+            background: #161c19;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .form-group label {
+            color: #cde3d5;
+        }
+
+        body.dark-theme .form-group input {
+            background: #101613;
+            color: #e6efe9;
+            border-color: #2f3f37;
+        }
+
+        body.dark-theme .date-nav-btn {
+            background: #183627;
+            color: #86efac;
+            border-color: #2f3f37;
+        }
+
+        body.dark-theme .remaining-card {
+            background: #241c0d;
+            border-color: #6b4e16;
+        }
+
+        body.dark-theme .remaining-label,
+        body.dark-theme .remaining-value {
+            color: #fde68a;
+        }
+
+        body.dark-theme .remaining-sub {
+            color: #d6c08a;
+        }
+
+        body.dark-theme .remaining-card.cleared {
+            background: #133322;
+            border-color: #225439;
+        }
+
+        body.dark-theme .remaining-card.cleared .remaining-label,
+        body.dark-theme .remaining-card.cleared .remaining-value,
+        body.dark-theme .remaining-card.cleared .remaining-sub,
+        body.dark-theme .section-title {
+            color: #86efac;
+        }
+
+        body.dark-theme .history-table th {
+            background: #101613;
+            color: #86efac;
+        }
+
+        body.dark-theme .history-table td {
+            border-bottom-color: #26322c;
+        }
+
+        body.dark-theme .tx-item {
+            background: #101613;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .tx-date {
+            color: #d1dfd6;
+        }
+
+        body.dark-theme .tx-amount,
+        body.dark-theme .tx-pill,
+        body.dark-theme .badge-unpaid {
+            color: #fcd34d;
+        }
+
+        body.dark-theme .tx-pill,
+        body.dark-theme .badge-unpaid {
+            background: #332610;
+        }
+
+        body.dark-theme .tx-amount.paid,
+        body.dark-theme .tx-pill.paid,
+        body.dark-theme .badge-paid {
+            color: #86efac;
+        }
+
+        body.dark-theme .tx-pill.paid,
+        body.dark-theme .badge-paid {
+            background: #153826;
+        }
+
+        body.dark-theme .del-btn {
+            background: #3b1818;
+            color: #fca5a5;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <a href="{{ url_for('worker_needs') }}" class="nav-btn">← Worker Needs</a>
+    <div class="header-title">
+        <h1>{{ worker['english_name'] }}</h1>
+        <span>{{ worker['kannada_name'] }}</span>
+    </div>
+</div>
+
+<div class="container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Add Worker Need Form -->
+    <div class="card">
+        <form method="POST" action="{{ url_for('add_worker_need', worker_id=worker['id']) }}">
+            <div class="form-group">
+                <label for="tx_date">Date</label>
+                <div class="date-control">
+                    <button type="button" class="date-nav-btn" onclick="shiftTxDate(-1)" title="Previous Day">‹</button>
+                    <input type="date" id="tx_date" name="tx_date" value="{{ today_date }}" required>
+                    <button type="button" class="date-nav-btn" onclick="shiftTxDate(1)" title="Next Day">›</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="amount">Add Amount (₹)</label>
+                <input
+                    type="number"
+                    id="amount"
+                    name="amount"
+                    step="0.01"
+                    min="1"
+                    placeholder="Enter amount"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="save-btn">Save Amount</button>
+        </form>
+    </div>
+
+    <!-- Remaining Amount Summary -->
+    <div class="remaining-card {% if remaining_amount <= 0 %}cleared{% endif %}">
+        <div class="remaining-label">Remaining Amount</div>
+        <div class="remaining-value">₹{{ "%g"|format(remaining_amount) }}</div>
+        <div class="remaining-sub">Total Paid in Weekly Settlement: ₹{{ "%g"|format(total_paid) }}</div>
+    </div>
+
+    <!-- Transaction History -->
+    <div class="card">
+        <div class="section-title">Transaction History</div>
+
+        {% if transactions %}
+            <!-- Mobile Zero-Scroll List -->
+            <div class="mobile-history">
+                {% for tx in transactions %}
+                <div class="tx-item">
+                    <div class="tx-left">
+                        <span class="tx-date">{{ tx['display_date'] }}</span>
+                        <div class="tx-meta">
+                            <span class="tx-pill {% if tx['is_paid'] %}paid{% endif %}">
+                                ₹{{ "%g"|format(tx['amount']) }}
+                            </span>
+                            {% if tx['is_paid'] %}
+                                <span class="badge-paid">Paid ✓✓</span>
+                            {% else %}
+                                <span class="badge-unpaid">Unpaid</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if not tx['is_paid'] %}
+                        <form
+                            method="POST"
+                            action="{{ url_for('delete_worker_need', tx_id=tx['id']) }}"
+                            data-amount="{{ '%g'|format(tx['amount']) }}"
+                            onsubmit="return confirm('Delete this ₹' + this.dataset.amount + ' entry?');"
+                        >
+                            <button type="submit" class="del-btn">Delete</button>
+                        </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- Desktop Table -->
+            <div class="desktop-table">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th style="text-align:right;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in transactions %}
+                        <tr>
+                            <td>{{ tx['display_date'] }}</td>
+                            <td class="tx-amount {% if tx['is_paid'] %}paid{% endif %}">
+                                ₹{{ "%g"|format(tx['amount']) }}
+                            </td>
+                            <td>
+                                {% if tx['is_paid'] %}
+                                    <span class="badge-paid">Paid ✓✓</span>
+                                {% else %}
+                                    <span class="badge-unpaid">Unpaid</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align:right;">
+                                {% if tx['is_paid'] %}
+                                    —
+                                {% else %}
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('delete_worker_need', tx_id=tx['id']) }}"
+                                        data-amount="{{ '%g'|format(tx['amount']) }}"
+                                        onsubmit="return confirm('Delete this ₹' + this.dataset.amount + ' entry?');"
+                                        style="display:inline;"
+                                    >
+                                        <button type="submit" class="del-btn">Delete</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-text">No worker needs recorded yet.</div>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+    function shiftTxDate(days) {
+        const input = document.getElementById("tx_date");
+        if (!input || !input.value) return;
+        const parts = input.value.split("-").map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        input.value = `${yyyy}-${mm}-${dd}`;
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Archived Workers</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        .archive-container {
+            padding: 25px;
+        }
+
+        .archive-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+        }
+
+        .archive-header h1 {
+            margin-bottom: 6px;
+        }
+
+        .archive-back {
+            display: inline-block;
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: #eeeeee;
+            color: #222;
+            text-decoration: none;
+        }
+
+        .archive-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            background: white;
+            border-radius: 12px;
+            padding: 10px;
+        }
+
+        .archive-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 750px;
+        }
+
+        .archive-table th,
+        .archive-table td {
+            padding: 14px 12px;
+            border-bottom: 1px solid #eeeeee;
+            text-align: left;
+        }
+
+        .archive-table th {
+            background: #f7f7f7;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .restore-button,
+        .permanent-delete-button {
+            border: none;
+            color: white;
+            padding: 9px 13px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .restore-button {
+            background: #198754;
+        }
+
+        .restore-button:hover {
+            background: #146c43;
+        }
+
+        .permanent-delete-button {
+            background: #dc3545;
+        }
+
+        .permanent-delete-button:hover {
+            background: #b02a37;
+        }
+
+        .empty-archive {
+            padding: 35px 15px;
+            text-align: center;
+            color: #777;
+        }
+
+        .flash-message {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+
+        .flash-message.success {
+            background: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .flash-message.error {
+            background: #f8d7da;
+            color: #842029;
+        }
+
+        /* Dark Theme */
+        body.dark-theme .archive-back {
+            background: #1d2722;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .archive-table-wrap {
+            background: #161c19;
+            border: 1px solid #26322c;
+        }
+
+        body.dark-theme .archive-table th {
+            background: #101613;
+            color: #86efac;
+        }
+
+        body.dark-theme .archive-table th,
+        body.dark-theme .archive-table td {
+            border-bottom-color: #26322c;
+        }
+
+        body.dark-theme .empty-archive {
+            color: #93a69b;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="archive-container">
+
+    <div class="archive-header">
+        <div>
+            <h1>Archived Workers</h1>
+            <p>View, restore or permanently delete archived workers.</p>
+        </div>
+
+        <a href="{{ url_for('workers') }}" class="archive-back">
+            ← Back to Workers
+        </a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-message {{ category }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="archive-table-wrap">
+
+        {% if workers %}
+
+        <table class="archive-table">
+            <thead>
+                <tr>
+                    <th>Worker ID</th>
+                    <th>English Name</th>
+                    <th>Kannada Name</th>
+                    <th>Mobile Number</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for worker in workers %}
+                <tr>
+                    <td>#{{ worker.id }}</td>
+                    <td>{{ worker.english_name }}</td>
+                    <td>{{ worker.kannada_name }}</td>
+                    <td>{{ worker.mobile }}</td>
+
+                    <td>
+                        <div class="action-buttons">
+                            <form
+                                method="POST"
+                                action="{{ url_for('restore_worker', worker_id=worker.id) }}"
+                                onsubmit="return confirm('Restore this worker? All previous records will remain connected to this worker.');"
+                            >
+                                <button type="submit" class="restore-button">
+                                    Restore
+                                </button>
+                            </form>
+
+                            <form
+                                method="POST"
+                                action="{{ url_for('permanently_delete_worker', worker_id=worker.id) }}"
+                                class="permanent-delete-form"
+                                data-worker-name="{{ worker.english_name }}"
+                                data-worker-id="{{ worker.id }}"
+                            >
+                                <button type="submit" class="permanent-delete-button">
+                                    Delete Permanently
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% else %}
+
+        <div class="empty-archive">
+            <h3>No Archived Workers</h3>
+            <p>Workers you archive will appear here.</p>
+        </div>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+<script>
+    document.querySelectorAll('.permanent-delete-form').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            var name = form.dataset.workerName || 'Unknown worker';
+            var workerId = form.dataset.workerId;
+
+            if (!confirmPermanentDelete(name, workerId)) {
+                event.preventDefault();
+            }
+        });
+    });
+
+    function confirmPermanentDelete(name, workerId) {
+        return confirm(
+            "WARNING!\n\n" +
+            "You are about to permanently delete:\n" +
+            name + " (Worker ID: " + workerId + ")\n\n" +
+            "Linked records will also be deleted.\n" +
+            "This action cannot be undone.\n\n" +
+            "Are you absolutely sure?"
+        );
+    }
+</script>
+
+</body>
+</html>

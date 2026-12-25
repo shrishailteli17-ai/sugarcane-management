@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#174d35">
+    <title>Hecchad Amount - Sugarcane Cutting Management</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: #f4f7f5;
+            color: #222;
+            padding-bottom: 40px;
+        }
+
+        .top-header {
+            background: #174d35;
+            color: white;
+            padding: 12px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .nav-btn {
+            color: white;
+            text-decoration: none;
+            background: #26764e;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            font-size: 18px;
+            text-align: center;
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* Compact Date & Range Form */
+        .range-form {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.14);
+            padding: 9px 10px;
+            border-radius: 8px;
+            max-width: 520px;
+            margin: 0 auto;
+        }
+
+        .pay-date-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .pay-date-row label {
+            font-size: 12.5px;
+            font-weight: bold;
+            color: #e6f2ec;
+            white-space: nowrap;
+        }
+
+        .pay-date-row input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 34px;
+            padding: 0 9px;
+            border-radius: 6px;
+            font-size: 13.5px;
+            font-weight: bold;
+            flex: 1;
+            max-width: 200px;
+            min-width: 0;
+        }
+
+        .from-to-row {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .range-field {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .range-field label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #e6f2ec;
+            padding-left: 2px;
+        }
+
+        .range-field input[type="date"] {
+            background: white;
+            color: #222;
+            border: none;
+            height: 34px;
+            padding: 0 6px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: bold;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .load-btn {
+            background: #ffffff;
+            color: #174d35;
+            border: none;
+            height: 34px;
+            padding: 0 13px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .flash-msg {
+            padding: 10px 13px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: bold;
+        }
+
+        .flash-msg.success {
+            background: #e0f5e7;
+            color: #146c3a;
+            border: 1px solid #b5e4c7;
+        }
+
+        .flash-msg.error {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f8b4b4;
+        }
+
+        /* Summary Strip */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .summary-card {
+            background: #ffffff;
+            border: 1.5px solid #cbd9d1;
+            border-radius: 10px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .summary-card.pending-card {
+            background: #fffbeb;
+            border-color: #f59e0b;
+        }
+
+        .summary-label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #4b5d53;
+        }
+
+        .summary-card.pending-card .summary-label {
+            color: #92400e;
+        }
+
+        .summary-value {
+            font-size: 20px;
+            font-weight: 800;
+            color: #174d35;
+        }
+
+        .summary-card.pending-card .summary-value {
+            color: #b45309;
+        }
+
+        .empty-state {
+            background: white;
+            border: 1px solid #d4e0d9;
+            border-radius: 10px;
+            padding: 36px 20px;
+            text-align: center;
+            color: #5f6f66;
+        }
+
+        .empty-state h3 {
+            color: #174d35;
+            font-size: 17px;
+            margin-bottom: 6px;
+        }
+
+        /* Hecchad Entry Card */
+        .hecchad-card {
+            background: #ffffff;
+            border: 2px solid #174d35;
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .hecchad-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .hecchad-header h2 {
+            font-size: 16px;
+            color: #174d35;
+        }
+
+        .hecchad-range-pill {
+            background: #eef6f1;
+            color: #174d35;
+            border: 1px solid #c5dfd0;
+            padding: 4px 10px;
+            border-radius: 14px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .hecchad-sub {
+            font-size: 12.5px;
+            color: #4b5d53;
+            line-height: 1.4;
+        }
+
+        .hecchad-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .hecchad-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border: 1px solid #dce6e0;
+            border-radius: 9px;
+            background: #f9fbfa;
+            flex-wrap: wrap;
+        }
+
+        .hecchad-worker-info {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 160px;
+            flex: 1;
+        }
+
+        .hecchad-worker-name {
+            font-size: 14.5px;
+            font-weight: bold;
+            color: #1f2937;
+        }
+
+        .hecchad-worker-meta {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 12px;
+            color: #5f6f66;
+        }
+
+        .payable-pill {
+            background: #e6f5ec;
+            color: #146c3a;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11.5px;
+        }
+
+        .deducted-pill {
+            background: #d1fae5;
+            color: #065f46;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11.5px;
+            white-space: nowrap;
+        }
+
+        .pending-pill {
+            background: #fef3c7;
+            color: #92400e;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11.5px;
+            white-space: nowrap;
+        }
+
+        .prev-pill {
+            background: #fee2e2;
+            color: #991b1b;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11.5px;
+        }
+
+        .hecchad-inputs {
+            width: 150px;
+            flex-shrink: 0;
+        }
+
+        .h-field {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .h-field label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #374151;
+        }
+
+        .h-field input {
+            width: 100%;
+            height: 36px;
+            padding: 0 9px;
+            border: 1.5px solid #d97706;
+            border-radius: 7px;
+            font-size: 14.5px;
+            font-weight: bold;
+            text-align: right;
+            background: #fffbeb;
+            color: #92400e;
+        }
+
+        .h-field input:disabled {
+            background: #e5e7eb;
+            color: #6b7280;
+            border-color: #d1d5db;
+        }
+
+        .hecchad-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-top: 8px;
+            border-top: 1px solid #dce6e0;
+        }
+
+        .hecchad-total-text {
+            font-size: 14px;
+            font-weight: bold;
+            color: #92400e;
+        }
+
+        .save-hecchad-btn {
+            background: #176b45;
+            color: #ffffff;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .save-hecchad-btn:hover {
+            background: #104c31;
+        }
+
+        /* History Table (Desktop) */
+        .history-card {
+            background: #ffffff;
+            border: 1px solid #cbd9d1;
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .history-card h2 {
+            font-size: 16px;
+            color: #174d35;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid #d5e2da;
+            border-radius: 8px;
+        }
+
+        table.history-table {
+            width: 100%;
+            border-collapse: collapse;
+            white-space: nowrap;
+        }
+
+        .history-table th,
+        .history-table td {
+            border-bottom: 1px solid #e1eae5;
+            padding: 9px 10px;
+            font-size: 13px;
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        .history-table thead th {
+            background: #eef6f1;
+            color: #174d35;
+            font-weight: bold;
+        }
+
+        .history-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .history-kn {
+            font-size: 11.5px;
+            color: #5f6f66;
+        }
+
+        .locked-text {
+            font-size: 12px;
+            color: #6b7280;
+            white-space: nowrap;
+        }
+
+        .amt-cell {
+            text-align: right !important;
+            font-weight: bold;
+            color: #b45309;
+        }
+
+        .del-btn {
+            background: #fde8e8;
+            color: #b42318;
+            border: 1px solid #f5bcbc;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .no-history {
+            font-size: 13px;
+            color: #5f6f66;
+            padding: 10px 2px;
+        }
+
+        /* Mobile Zero-Scroll History Cards (Hidden on Desktop) */
+        .mobile-history {
+            display: none;
+        }
+
+        /* Mobile Layout */
+        @media (max-width: 600px) {
+            .top-header {
+                position: static;
+                padding: 10px;
+            }
+
+            .header-row {
+                gap: 6px;
+            }
+
+            .top-header h1 {
+                font-size: 15.5px;
+            }
+
+            .nav-btn {
+                padding: 6px 8px;
+                font-size: 11.5px;
+            }
+
+            .range-form {
+                padding: 8px 9px;
+                gap: 6px;
+            }
+
+            .pay-date-row input[type="date"],
+            .range-field input[type="date"],
+            .load-btn {
+                height: 32px;
+                font-size: 12px;
+            }
+
+            .container {
+                padding: 10px 8px;
+                gap: 10px;
+            }
+
+            .summary-card {
+                padding: 10px;
+            }
+
+            .summary-value {
+                font-size: 17px;
+            }
+
+            .hecchad-card,
+            .history-card {
+                padding: 11px;
+            }
+
+            .hecchad-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+                padding: 9px 10px;
+            }
+
+            .hecchad-inputs {
+                width: 100%;
+            }
+
+            .save-hecchad-btn {
+                width: 100%;
+            }
+
+            .desktop-history {
+                display: none;
+            }
+
+            .mobile-history {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .history-item {
+                background: #f9fbfa;
+                border: 1px solid #dce6e0;
+                border-radius: 9px;
+                padding: 10px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .history-item-top {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .history-item-worker {
+                min-width: 0;
+                flex: 1;
+            }
+
+            .history-en {
+                display: block;
+                font-size: 14px;
+                font-weight: bold;
+                color: #1f2937;
+                word-break: break-word;
+            }
+
+            .history-item-amt {
+                font-size: 15.5px;
+                font-weight: 800;
+                color: #b45309;
+                white-space: nowrap;
+                flex-shrink: 0;
+            }
+
+            .history-item-bottom {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                padding-top: 7px;
+                border-top: 1px dashed #dce6e0;
+            }
+
+            .history-item-meta {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+                flex: 1;
+            }
+
+            .history-item-date {
+                font-size: 11.5px;
+                font-weight: 600;
+                color: #4b5d53;
+                white-space: nowrap;
+            }
+
+            .history-item-action {
+                flex-shrink: 0;
+            }
+        }
+
+        /* Dark Theme */
+        body.dark-theme {
+            background: #0d110f;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .top-header {
+            background: #0b2418;
+            border-bottom: 1px solid #1c2e24;
+        }
+
+        body.dark-theme .pay-date-row input[type="date"],
+        body.dark-theme .range-field input[type="date"] {
+            background: #161c19;
+            color: #e6efe9;
+            border: 1px solid #2f3f37;
+        }
+
+        body.dark-theme .summary-card,
+        body.dark-theme .empty-state,
+        body.dark-theme .hecchad-card,
+        body.dark-theme .history-card {
+            background: #161c19;
+            border-color: #3f5e4d;
+            color: #e6efe9;
+        }
+
+        body.dark-theme .summary-card.pending-card {
+            background: #241c0d;
+            border-color: #855e14;
+        }
+
+        body.dark-theme .summary-label,
+        body.dark-theme .hecchad-sub,
+        body.dark-theme .hecchad-worker-meta,
+        body.dark-theme .h-field label,
+        body.dark-theme .history-kn,
+        body.dark-theme .history-item-date,
+        body.dark-theme .locked-text,
+        body.dark-theme .no-history {
+            color: #93a69b;
+        }
+
+        body.dark-theme .summary-card.pending-card .summary-label,
+        body.dark-theme .summary-card.pending-card .summary-value,
+        body.dark-theme .hecchad-total-text,
+        body.dark-theme .amt-cell,
+        body.dark-theme .history-item-amt {
+            color: #fcd34d;
+        }
+
+        body.dark-theme .summary-value,
+        body.dark-theme .empty-state h3,
+        body.dark-theme .hecchad-header h2,
+        body.dark-theme .history-card h2 {
+            color: #86efac;
+        }
+
+        body.dark-theme .hecchad-range-pill {
+            background: #183627;
+            color: #86efac;
+            border-color: #25523b;
+        }
+
+        body.dark-theme .hecchad-row,
+        body.dark-theme .history-item {
+            background: #101613;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .history-item-bottom {
+            border-top-color: #26322c;
+        }
+
+        body.dark-theme .hecchad-worker-name,
+        body.dark-theme .history-en {
+            color: #f0f7f3;
+        }
+
+        body.dark-theme .payable-pill,
+        body.dark-theme .deducted-pill {
+            background: #153826;
+            color: #86efac;
+        }
+
+        body.dark-theme .pending-pill {
+            background: #362a12;
+            color: #fde68a;
+        }
+
+        body.dark-theme .prev-pill {
+            background: #3b1717;
+            color: #fca5a5;
+        }
+
+        body.dark-theme .h-field input {
+            background: #241c0d;
+            color: #fde68a;
+            border-color: #855e14;
+        }
+
+        body.dark-theme .h-field input:disabled {
+            background: #1f2622;
+            color: #6b7d72;
+            border-color: #26322c;
+        }
+
+        body.dark-theme .hecchad-footer {
+            border-top-color: #26322c;
+        }
+
+        body.dark-theme .table-wrap {
+            border-color: #2f3f37;
+        }
+
+        body.dark-theme .history-table thead th {
+            background: #101613;
+            color: #86efac;
+        }
+
+        body.dark-theme .history-table th,
+        body.dark-theme .history-table td {
+            border-bottom-color: #26322c;
+        }
+
+        body.dark-theme .del-btn {
+            background: #301515;
+            color: #fca5a5;
+            border-color: #6e2626;
+        }
+    </style>
+</head>
+
+<body>
+<script>
+    if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark-theme");
+    }
+</script>
+
+<div class="top-header">
+    <div class="header-row">
+        <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
+        <h1>Hecchad Amount</h1>
+        <a
+            href="{{ url_for('trip_payment', payment_date=payment_date, from_date=from_date, to_date=to_date) if range_selected else url_for('trip_payment') }}"
+            class="nav-btn"
+        >
+            Trip Payment
+        </a>
+    </div>
+
+    <form method="GET" action="{{ url_for('hecchad') }}" class="range-form">
+        <div class="pay-date-row">
+            <label for="payment_date">Date</label>
+            <input
+                type="date"
+                id="payment_date"
+                name="payment_date"
+                value="{{ payment_date }}"
+                onchange="syncPaymentDate(this.value)"
+                required
+            >
+        </div>
+
+        <div class="from-to-row">
+            <div class="range-field">
+                <label for="from_date">From</label>
+                <input type="date" id="from_date" name="from_date" value="{{ from_date }}" required>
+            </div>
+
+            <div class="range-field">
+                <label for="to_date">To</label>
+                <input type="date" id="to_date" name="to_date" value="{{ to_date }}" required>
+            </div>
+
+            <button type="submit" class="load-btn">Load</button>
+        </div>
+    </form>
+</div>
+
+<div class="container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="summary-grid">
+        <div class="summary-card pending-card">
+            <span class="summary-label">Total Pending (All Weeks)</span>
+            <span class="summary-value">₹{{ "%g"|format(total_pending_all) }}</span>
+        </div>
+
+        <div class="summary-card">
+            <span class="summary-label">Selected Range Total</span>
+            <span class="summary-value">₹{{ "%g"|format(grand_current_hecchad) }}</span>
+        </div>
+    </div>
+
+    {% if not range_selected %}
+        <div class="empty-state">
+            <h3>Select From Date and To Date</h3>
+            <p>Choose the payment week above and click <strong>Load</strong> to enter Hecchad extra amounts.</p>
+        </div>
+    {% else %}
+        <div class="hecchad-card">
+            <div class="hecchad-header">
+                <h2>Enter Hecchad Amount (Next Week Deduction)</h2>
+                <span class="hecchad-range-pill">{{ display_from }} to {{ display_to }}</span>
+            </div>
+
+            <div class="hecchad-sub">
+                Enter only the extra rounded-up amount given to each worker (for example, if payable was <strong>₹3456</strong> and you gave <strong>₹3460</strong>, enter <strong>4</strong>). It deducts automatically from that worker's next week payment in <strong>Trip Payment</strong>.
+            </div>
+
+            <form method="POST" action="{{ url_for('save_hecchad') }}">
+                <input type="hidden" name="payment_date" class="hidden-payment-date" value="{{ payment_date }}">
+                <input type="hidden" name="from_date" value="{{ from_date }}">
+                <input type="hidden" name="to_date" value="{{ to_date }}">
+
+                {% if workers_rows %}
+                <div class="hecchad-list">
+                    {% for w in workers_rows %}
+                    <div class="hecchad-row">
+                        <div class="hecchad-worker-info">
+                            <span class="hecchad-worker-name">{{ loop.index }}. {{ w['english_name'] }} ({{ w['kannada_name'] }})</span>
+                            <div class="hecchad-worker-meta">
+                                <span class="payable-pill">
+                                    Payable: ₹{{ "%g"|format(w['hecchad_ref_payable']) }}
+                                    {% if w['is_confirmed_range'] %}(Confirmed){% endif %}
+                                </span>
+                                {% if w['prev_hecchad'] > 0 %}
+                                    <span class="prev-pill">Prev Due: ₹{{ "%g"|format(w['prev_hecchad']) }}</span>
+                                {% endif %}
+                                {% if w['current_hecchad_deducted'] %}
+                                    <span class="deducted-pill">Deducted ✓ ({{ w['current_hecchad_deducted_date'] }})</span>
+                                {% elif w['current_hecchad'] > 0 %}
+                                    <span class="pending-pill">Pending for Next Week</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="hecchad-inputs">
+                            <div class="h-field">
+                                <label for="hecchad_{{ w['id'] }}">Hecchad Amount (₹)</label>
+                                <input
+                                    type="number"
+                                    inputmode="decimal"
+                                    step="0.01"
+                                    min="0"
+                                    id="hecchad_{{ w['id'] }}"
+                                    name="hecchad_{{ w['id'] }}"
+                                    class="hecchad-val-input"
+                                    placeholder="0"
+                                    value="{{ '%g'|format(w['current_hecchad']) if w['current_hecchad'] > 0 else '' }}"
+                                    oninput="updateHecchadTotal()"
+                                    {% if w['current_hecchad_deducted'] %}disabled{% endif %}
+                                >
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div class="hecchad-footer">
+                    <span class="hecchad-total-text">
+                        Total Hecchad for this range: ₹<span id="hecchadTotalPreview">{{ "%g"|format(grand_current_hecchad) }}</span>
+                    </span>
+                    <button type="submit" class="save-hecchad-btn">Save Hecchad Amounts</button>
+                </div>
+                {% else %}
+                    <p class="no-history">No active workers found. Add workers first from the Workers page.</p>
+                {% endif %}
+            </form>
+        </div>
+    {% endif %}
+
+    <!-- Saved Hecchad History -->
+    <div class="history-card">
+        <h2>Pending &amp; Recent Hecchad Records</h2>
+
+        {% if history_rows %}
+        <!-- Mobile Zero-Scroll Card List -->
+        <div class="mobile-history">
+            {% for h in history_rows %}
+            <div class="history-item">
+                <div class="history-item-top">
+                    <div class="history-item-worker">
+                        <span class="history-en">{{ h['english_name'] }}</span>
+                        <span class="history-kn">{{ h['kannada_name'] }}</span>
+                    </div>
+                    <span class="history-item-amt">₹{{ "%g"|format(h['amount']) }}</span>
+                </div>
+
+                <div class="history-item-bottom">
+                    <div class="history-item-meta">
+                        <span class="history-item-date">{{ h['display_from'] }} – {{ h['display_to'] }}</span>
+                        {% if h['is_deducted'] %}
+                            <span class="deducted-pill">Deducted ✓ {{ h['deducted_date'] }}</span>
+                        {% else %}
+                            <span class="pending-pill">Pending</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="history-item-action">
+                        {% if not h['is_deducted'] %}
+                        <form
+                            method="POST"
+                            action="{{ url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                            data-amount="{{ '%g'|format(h['amount']) }}"
+                            data-name="{{ h['english_name'] }}"
+                            onsubmit="return confirmDelete(this);"
+                        >
+                            <input type="hidden" name="payment_date" class="hidden-payment-date" value="{{ payment_date }}">
+                            <input type="hidden" name="from_date" value="{{ from_date }}">
+                            <input type="hidden" name="to_date" value="{{ to_date }}">
+                            <button type="submit" class="del-btn">Delete</button>
+                        </form>
+                        {% else %}
+                            <span class="locked-text">Locked</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="table-wrap desktop-history">
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>Date Range</th>
+                        <th>Worker</th>
+                        <th style="text-align:right;">Hecchad (₹)</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in history_rows %}
+                    <tr>
+                        <td>{{ h['display_from'] }} – {{ h['display_to'] }}</td>
+                        <td>
+                            <strong>{{ h['english_name'] }}</strong>
+                            <div class="history-kn">{{ h['kannada_name'] }}</div>
+                        </td>
+                        <td class="amt-cell">₹{{ "%g"|format(h['amount']) }}</td>
+                        <td>
+                            {% if h['is_deducted'] %}
+                                <span class="deducted-pill">Deducted ✓ {{ h['deducted_date'] }}</span>
+                            {% else %}
+                                <span class="pending-pill">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if not h['is_deducted'] %}
+                            <form
+                                method="POST"
+                                action="{{ url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                                data-amount="{{ '%g'|format(h['amount']) }}"
+                                data-name="{{ h['english_name'] }}"
+                                onsubmit="return confirmDelete(this);"
+                            >
+                                <input type="hidden" name="payment_date" class="hidden-payment-date" value="{{ payment_date }}">
+                                <input type="hidden" name="from_date" value="{{ from_date }}">
+                                <input type="hidden" name="to_date" value="{{ to_date }}">
+                                <button type="submit" class="del-btn">Delete</button>
+                            </form>
+                            {% else %}
+                                <span class="locked-text">Locked</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p class="no-history">No Hecchad entries saved yet.</p>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+    function syncPaymentDate(val) {
+        document.querySelectorAll(".hidden-payment-date").forEach(function (el) {
+            el.value = val;
+        });
+    }
+
+    function confirmDelete(form) {
+        const amt = form.dataset.amount || "0";
+        const name = form.dataset.name || "this worker";
+        return confirm("Delete this pending Hecchad entry of ₹" + amt + " for " + name + "?");
+    }
+
+    function updateHecchadTotal() {
+        let total = 0;
+        document.querySelectorAll(".hecchad-val-input").forEach(function (el) {
+            const val = parseFloat(el.value);
+            if (!isNaN(val) && val > 0) {
+                total += val;
+            }
+        });
+        const target = document.getElementById("hecchadTotalPreview");
+        if (target) {
+            target.textContent = String(Math.round(total * 100) / 100);
+        }
+    }
+</script>
+
+</body>
+</html>
