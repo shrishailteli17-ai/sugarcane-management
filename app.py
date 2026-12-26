@@ -723,6 +723,9 @@ def signup():
         return redirect(url_for("home"))
 
     return render_template("signup.html")
+@app.route('/ping')
+def ping():
+    return "OK", 200
 
 
 @app.route('/login', methods=['GET', 'POST'])
