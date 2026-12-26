@@ -438,7 +438,11 @@ def init_db():
             FOREIGN KEY(worker_id) REFERENCES workers(id)
         )
     """)
-
+    try:
+        conn.execute("ALTER TABLE gangs ADD COLUMN recovery_pin_hash TEXT DEFAULT ''")
+    except Exception:
+        # Column already exists
+        pass
     conn.commit()
     conn.close()
 
@@ -678,6 +682,7 @@ def signup():
         mobile = "".join(ch for ch in request.form.get("mobile", "") if ch.isdigit())
         pin = (request.form.get("password") or request.form.get("pin") or "").strip()
         confirm_pin = (request.form.get("confirm_password") or request.form.get("confirm_pin") or "").strip()
+        recovery_pin = request.form.get("recovery_pin", "").strip()
         gang_name_en = request.form.get("gang_name_en", "").strip()
         gang_name_kn = request.form.get("gang_name_kn", "").strip()
 
@@ -689,6 +694,9 @@ def signup():
             return render_template("signup.html")
         if pin != confirm_pin:
             flash("Password and Confirm Password do not match.", "error")
+            return render_template("signup.html")
+        if not (recovery_pin.isdigit() and len(recovery_pin) == 8):
+            flash("Recovery PIN must be exactly 8 digits.", "error")
             return render_template("signup.html")
         if not gang_name_en or not gang_name_kn:
             flash("Please enter your Gang Name in both English and Kannada.", "error")
@@ -704,9 +712,15 @@ def signup():
             return redirect(url_for("login"))
 
         conn.execute("""
-            INSERT INTO gangs (supervisor_mobile, pin_hash, gang_name_en, gang_name_kn)
-            VALUES (?, ?, ?, ?)
-        """, (mobile, generate_password_hash(pin), gang_name_en, gang_name_kn))
+            INSERT INTO gangs (supervisor_mobile, pin_hash, recovery_pin_hash, gang_name_en, gang_name_kn)
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            mobile,
+            generate_password_hash(pin),
+            generate_password_hash(recovery_pin),
+            gang_name_en,
+            gang_name_kn
+        ))
         conn.commit()
         new_gang = conn.execute(
             "SELECT * FROM gangs WHERE supervisor_mobile = ?", (mobile,)
@@ -723,6 +737,8 @@ def signup():
         return redirect(url_for("home"))
 
     return render_template("signup.html")
+
+
 @app.route('/ping')
 def ping():
     return "OK", 200
@@ -772,6 +788,56 @@ def logout():
     flash("Logged out successfully.", "success")
     return redirect(url_for("login"))
 
+@app.route('/forgot-password', methods=['GET', 'POST'])
+def forgot_password():
+    if session.get("supervisor_logged_in") and session.get("gang_id"):
+        return redirect(url_for("home"))
+
+    if request.method == 'POST':
+        mobile = "".join(ch for ch in (request.form.get("mobile") or request.form.get("phone") or "") if ch.isdigit())
+        recovery_pin = request.form.get("recovery_pin", "").strip()
+        new_password = (request.form.get("new_password") or "").strip()
+        confirm_password = (request.form.get("confirm_password") or "").strip()
+
+        if len(mobile) != 10:
+            flash("Please enter a valid 10-digit mobile number.", "error")
+            return render_template("forgot_password.html", pending_mobile=mobile)
+
+        if not (recovery_pin.isdigit() and len(recovery_pin) == 8):
+            flash("Recovery PIN must be exactly 8 digits.", "error")
+            return render_template("forgot_password.html", pending_mobile=mobile)
+
+        if not is_strong_password(new_password):
+            flash("New password must be at least 8 characters and include at least 1 number and 1 symbol (e.g., Gang@2026).", "error")
+            return render_template("forgot_password.html", pending_mobile=mobile)
+
+        if new_password != confirm_password:
+            flash("New password and Confirm password do not match.", "error")
+            return render_template("forgot_password.html", pending_mobile=mobile)
+
+        conn = get_db()
+        gang = conn.execute(
+            "SELECT id, recovery_pin_hash FROM gangs WHERE supervisor_mobile = ?",
+            (mobile,)
+        ).fetchone()
+
+        if not gang or not gang["recovery_pin_hash"] or not check_password_hash(gang["recovery_pin_hash"], recovery_pin):
+            conn.close()
+            flash("Invalid mobile number or recovery PIN.", "error")
+            return render_template("forgot_password.html", pending_mobile=mobile)
+
+        conn.execute(
+            "UPDATE gangs SET pin_hash = ? WHERE id = ?",
+            (generate_password_hash(new_password), gang["id"])
+        )
+        conn.commit()
+        conn.close()
+
+        flash("Password reset successful! You can now log in with your new password.", "success")
+        return redirect(url_for("login"))
+
+    return render_template("forgot_password.html", pending_mobile="")
+
 
 @app.route('/settings', methods=['GET', 'POST'])
 @login_required
@@ -785,31 +851,39 @@ def settings_page():
         gang_name_kn = request.form.get("gang_name_kn", "").strip()
         sms_token = request.form.get("sms_token", "").strip()
         new_pin = (request.form.get("new_password") or request.form.get("new_pin") or "").strip()
+        new_recovery_pin = request.form.get("new_recovery_pin", "").strip()
 
         if not gang_name_en or not gang_name_kn:
             conn.close()
             flash("Gang Name (English and Kannada) cannot be empty.", "error")
             return redirect(url_for("settings_page"))
 
-        if new_pin:
-            if not is_strong_password(new_pin):
-                conn.close()
-                flash("New password must be at least 8 characters with at least 1 number and 1 symbol.", "error")
-                return redirect(url_for("settings_page"))
-            conn.execute("""
-                UPDATE gangs
-                SET gang_name_en = ?, gang_name_kn = ?, sms_token = ?, pin_hash = ?
-                WHERE id = ?
-            """, (gang_name_en, gang_name_kn, sms_token, generate_password_hash(new_pin), gid))
-        else:
-            conn.execute("""
-                UPDATE gangs
-                SET gang_name_en = ?, gang_name_kn = ?, sms_token = ?
-                WHERE id = ?
-            """, (gang_name_en, gang_name_kn, sms_token, gid))
+        if new_pin and not is_strong_password(new_pin):
+            conn.close()
+            flash("New password must be at least 8 characters with at least 1 number and 1 symbol.", "error")
+            return redirect(url_for("settings_page"))
 
+        if new_recovery_pin and not (new_recovery_pin.isdigit() and len(new_recovery_pin) == 8):
+            conn.close()
+            flash("Recovery PIN must be exactly 8 digits.", "error")
+            return redirect(url_for("settings_page"))
+
+        updates = ["gang_name_en = ?", "gang_name_kn = ?", "sms_token = ?"]
+        params = [gang_name_en, gang_name_kn, sms_token]
+
+        if new_pin:
+            updates.append("pin_hash = ?")
+            params.append(generate_password_hash(new_pin))
+
+        if new_recovery_pin:
+            updates.append("recovery_pin_hash = ?")
+            params.append(generate_password_hash(new_recovery_pin))
+
+        params.append(gid)
+        conn.execute(f"UPDATE gangs SET {', '.join(updates)} WHERE id = ?", tuple(params))
         conn.commit()
         conn.close()
+
         session["gang_name_en"] = gang_name_en
         session["gang_name_kn"] = gang_name_kn
         flash("Gang settings updated successfully.", "success")
@@ -817,7 +891,6 @@ def settings_page():
 
     conn.close()
     return render_template("settings.html", gang=gang)
-
 
 # =====================================
 # DASHBOARD

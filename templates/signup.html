@@ -63,6 +63,19 @@
                 required
             >
 
+            <label for="recovery_pin">8-Digit Recovery PIN</label>
+            <input
+                type="password"
+                id="recovery_pin"
+                name="recovery_pin"
+                pattern="\d{8}"
+                maxlength="8"
+                inputmode="numeric"
+                placeholder="Enter 8 digits (e.g., 48291037)"
+                required
+            >
+            <div class="hint">Save this 8-digit PIN — you will need it if you forget your password.</div>
+
             <button type="submit">Create Gang</button>
         </form>
 
@@ -102,6 +115,13 @@
             if (pwd !== confirmPwd) {
                 e.preventDefault();
                 alert("Password and Confirm Password do not match.");
+                return;
+            }
+
+            const recoveryPin = document.getElementById("recovery_pin").value.trim();
+            if (!/^\d{8}$/.test(recoveryPin)) {
+                e.preventDefault();
+                alert("Recovery PIN must be exactly 8 digits.");
             }
         });
     </script>

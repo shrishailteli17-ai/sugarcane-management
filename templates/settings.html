@@ -3,29 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gang Settings</title>
+    <title>Gang Settings - Sugarcane Management</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #f4f7f4; margin: 0; padding: 20px; }
-        .container { max-width: 480px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); }
-        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-        .back-btn { text-decoration: none; color: #2e7d32; font-weight: bold; font-size: 14px; }
-        h2 { margin: 0; color: #1b5e20; }
-        label { display: block; margin-top: 14px; font-weight: bold; font-size: 14px; color: #333; }
-        input { width: 100%; padding: 11px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 15px; }
+        body { font-family: Arial, sans-serif; background: #f4f7f4; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); width: 100%; max-width: 440px; }
+        h2 { margin: 0 0 6px; color: #1b5e20; text-align: center; }
+        p.sub { margin: 0 0 18px; color: #555; font-size: 14px; text-align: center; }
+        label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; color: #333; }
+        input { width: 100%; padding: 11px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
         .hint { font-size: 12px; color: #666; margin-top: 4px; }
-        button { width: 100%; padding: 12px; margin-top: 20px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        hr { border: none; border-top: 1px solid #e0e0e0; margin: 18px 0 8px; }
+        button { width: 100%; padding: 12px; margin-top: 18px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
         button:hover { background: #1b5e20; }
         .flash { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; text-align: center; }
         .flash.error { background: #ffebee; color: #c62828; }
         .flash.success { background: #e8f5e9; color: #2e7d32; }
+        .footer-link { text-align: center; margin-top: 16px; font-size: 14px; }
+        .footer-link a { color: #2e7d32; font-weight: bold; text-decoration: none; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="top-bar">
-            <h2>Gang Settings</h2>
-            <a class="back-btn" href="{{ url_for('home') }}">← Dashboard</a>
-        </div>
+    <div class="card">
+        <h2>Gang Settings</h2>
+        <p class="sub">Update your gang details, SMS token, password, or recovery PIN</p>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, msg in messages %}
@@ -34,31 +34,38 @@
         {% endwith %}
 
         <form method="POST" id="settingsForm">
-            <label>Registered Mobile Number</label>
-            <input type="text" value="+91 {{ gang.supervisor_mobile }}" disabled>
-
             <label for="gang_name_en">Gang Name (English)</label>
-            <input type="text" id="gang_name_en" name="gang_name_en" value="{{ gang.gang_name_en }}" required>
+            <input type="text" id="gang_name_en" name="gang_name_en"
+                   value="{{ gang.gang_name_en }}" required>
 
             <label for="gang_name_kn">Gang Name (Kannada)</label>
-            <input type="text" id="gang_name_kn" name="gang_name_kn" value="{{ gang.gang_name_kn }}" required>
+            <input type="text" id="gang_name_kn" name="gang_name_kn"
+                   value="{{ gang.gang_name_kn }}" required>
 
-            <label for="sms_token">Traccar Cloud SMS Token</label>
-            <input type="text" id="sms_token" name="sms_token" value="{{ gang.sms_token }}" placeholder="Paste your Traccar Cloud API token">
-            <div class="hint">Used to send daily wage SMS from your own phone's SIM card.</div>
+            <label for="sms_token">Traccar SMS Token</label>
+            <input type="text" id="sms_token" name="sms_token"
+                   value="{{ gang.sms_token or '' }}" placeholder="Optional: Traccar SMS Gateway token">
 
-            <label for="new_pin">Change Password (Optional)</label>
-            <input
-                type="password"
-                id="new_pin"
-                name="new_pin"
-                minlength="8"
-                placeholder="Leave blank to keep current password"
-            >
-            <div class="hint">At least 8 characters, including 1 number and 1 symbol (e.g., Gang@2026)</div>
+            <hr>
+
+            <label for="new_password">Change Password (Optional)</label>
+            <input type="password" id="new_password" name="new_password"
+                   minlength="8" autocomplete="new-password"
+                   placeholder="Leave blank to keep current password">
+            <div class="hint">If changing: min 8 characters, at least 1 number and 1 symbol.</div>
+
+            <label for="new_recovery_pin">Set / Update 8-Digit Recovery PIN (Optional)</label>
+            <input type="password" id="new_recovery_pin" name="new_recovery_pin"
+                   pattern="\d{8}" maxlength="8" inputmode="numeric"
+                   autocomplete="new-password" placeholder="Leave blank to keep current PIN">
+            <div class="hint">Used to reset your password if you forget it. Must be exactly 8 digits.</div>
 
             <button type="submit">Save Settings</button>
         </form>
+
+        <div class="footer-link">
+            <a href="{{ url_for('home') }}">← Back to Dashboard</a>
+        </div>
     </div>
 
     <script>
@@ -68,26 +75,38 @@
         enInput.addEventListener("input", () => {
             clearTimeout(timer);
             const text = enInput.value.trim();
-            if (!text) return;
+            if (!text) {
+                knInput.value = "";
+                return;
+            }
             timer = setTimeout(async () => {
                 try {
                     const res = await fetch(`/transliterate?text=${encodeURIComponent(text)}`);
                     const data = await res.json();
                     if (data.kannada) knInput.value = data.kannada;
-                } catch (e) {}
+                } catch (e) {
+                    console.error("Could not transliterate gang name:", e);
+                }
             }, 350);
         });
 
         document.getElementById("settingsForm").addEventListener("submit", (e) => {
-            const newPwd = document.getElementById("new_pin").value.trim();
-            if (!newPwd) return;
+            const newPwd = document.getElementById("new_password").value.trim();
+            const newPin = document.getElementById("new_recovery_pin").value.trim();
 
-            const hasDigit = /\d/.test(newPwd);
-            const hasSymbol = /[^A-Za-z0-9]/.test(newPwd);
+            if (newPwd) {
+                const hasDigit = /\d/.test(newPwd);
+                const hasSymbol = /[^A-Za-z0-9]/.test(newPwd);
+                if (newPwd.length < 8 || !hasDigit || !hasSymbol) {
+                    e.preventDefault();
+                    alert("New password must be at least 8 characters and include at least 1 number and 1 symbol.");
+                    return;
+                }
+            }
 
-            if (newPwd.length < 8 || !hasDigit || !hasSymbol) {
+            if (newPin && !/^\d{8}$/.test(newPin)) {
                 e.preventDefault();
-                alert("New password must be at least 8 characters and include at least 1 number and 1 symbol.");
+                alert("Recovery PIN must be exactly 8 digits.");
             }
         });
     </script>
