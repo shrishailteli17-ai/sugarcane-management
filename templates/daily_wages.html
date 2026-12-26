@@ -51,6 +51,30 @@
         .date-form {
             display: flex;
             align-items: center;
+            gap: 6px;
+        }
+
+        .date-arrow-btn {
+            background: #ffffff;
+            color: #166534;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            width: 34px;
+            height: 36px;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            line-height: 1;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .date-arrow-btn:hover {
+            background: #e8f5e9;
+            border-color: #166534;
         }
 
         .date-form input[type="date"] {
@@ -287,6 +311,18 @@
                 padding: 10px;
             }
 
+            .date-form input[type="date"] {
+                max-width: 145px;
+                padding: 7px 8px;
+                font-size: 13px;
+            }
+
+            .date-arrow-btn {
+                width: 30px;
+                height: 34px;
+                font-size: 16px;
+            }
+
             .summary-card {
                 padding: 13px 14px;
                 gap: 12px;
@@ -381,10 +417,17 @@
             color: #86efac;
         }
 
-        body.dark-theme .date-form input[type="date"] {
+        body.dark-theme .date-form input[type="date"],
+        body.dark-theme .date-arrow-btn {
             background: #161c19;
             color: #e6efe9;
             border-color: #2f3f37;
+        }
+
+        body.dark-theme .date-arrow-btn:hover {
+            background: #183627;
+            color: #86efac;
+            border-color: #2b7a52;
         }
 
         body.dark-theme .summary-card,
@@ -455,8 +498,10 @@
     <div class="container">
         <div class="top-nav">
             <a href="{{ url_for('home') }}" class="back-link">← Dashboard</a>
-            <form method="GET" action="{{ url_for('daily_wages') }}" class="date-form">
-                <input type="date" name="date" value="{{ selected_date }}" onchange="this.form.submit()">
+            <form method="GET" action="{{ url_for('daily_wages') }}" class="date-form" id="dateForm">
+                <button type="button" class="date-arrow-btn" onclick="changeDate(-1)" aria-label="Previous day">‹</button>
+                <input type="date" id="datePicker" name="date" value="{{ selected_date }}" onchange="this.form.submit()">
+                <button type="button" class="date-arrow-btn" onclick="changeDate(1)" aria-label="Next day">›</button>
             </form>
         </div>
 
@@ -516,6 +561,19 @@
     </div>
 
     <script>
+        function changeDate(days) {
+            const input = document.getElementById('datePicker');
+            const parts = (input.value || "{{ selected_date }}").split('-').map(Number);
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            d.setDate(d.getDate() + days);
+
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            input.value = `${yyyy}-${mm}-${dd}`;
+            document.getElementById('dateForm').submit();
+        }
+
         function updateUI() {
             const rows = document.querySelectorAll('.worker-row');
             const checkedCount = document.querySelectorAll('.sms-check:checked').length;

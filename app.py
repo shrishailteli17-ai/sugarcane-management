@@ -8,8 +8,8 @@ from functools import wraps
 from datetime import date, timedelta
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
-app.config["SESSION_PERMANENT"] = False
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or "sugarcane-gang-fixed-secret-key-2026"
+app.permanent_session_lifetime = timedelta(days=30)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATABASE = os.path.join(BASE_DIR, "gang_management.db")
@@ -767,12 +767,12 @@ def login():
             flash("Invalid mobile number or password.", "error")
             return render_template("login.html", pending_mobile=mobile)
 
+        session.permanent = True
         session["supervisor_logged_in"] = True
         session["gang_id"] = int(gang["id"])
         session["supervisor_mobile"] = gang["supervisor_mobile"]
         session["gang_name_en"] = gang["gang_name_en"]
         session["gang_name_kn"] = gang["gang_name_kn"]
-
         next_url = request.args.get("next") or url_for("home")
         if not next_url.startswith("/") or next_url.startswith("/login"):
             next_url = url_for("home")
@@ -3382,6 +3382,93 @@ def transliterate():
             converted_words.append(word)
     converted = " ".join(converted_words)
     return jsonify({'kannada': converted, 'result': converted})
+
+DATE_FORMAT_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = `
+        .dmy-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #1f2933;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            min-width: 132px;
+        }
+        .dmy-wrap input[type="date"] {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            margin: 0;
+            padding: 0;
+        }
+        body.dark-theme .dmy-wrap {
+            background: #161c19;
+            color: #e6efe9;
+            border-color: #2f3f37;
+        }
+    `;
+    document.head.appendChild(style);
+
+    function formatDMY(val) {
+        if (!val || !val.includes("-")) return "DD-MM-YYYY";
+        const [y, m, d] = val.split("-");
+        return `${d}-${m}-${y}`;
+    }
+
+    document.querySelectorAll('input[type="date"]').forEach((input) => {
+        if (input.closest(".dmy-wrap") || input.closest(".date-display-wrap")) return;
+
+        const wrap = document.createElement("div");
+        wrap.className = "dmy-wrap";
+
+        const label = document.createElement("span");
+        label.textContent = formatDMY(input.value);
+
+        const icon = document.createElement("span");
+        icon.textContent = "📅";
+
+        input.parentNode.insertBefore(wrap, input);
+        wrap.appendChild(label);
+        wrap.appendChild(icon);
+        wrap.appendChild(input);
+
+        const updateLabel = () => {
+            label.textContent = formatDMY(input.value);
+        };
+        input.addEventListener("change", updateLabel);
+        input.addEventListener("input", updateLabel);
+    });
+});
+</script>
+"""
+
+@app.after_request
+def inject_dmy_date_format(response):
+    if (
+        response.status_code == 200
+        and not response.direct_passthrough
+        and response.content_type
+        and "text/html" in response.content_type
+    ):
+        html = response.get_data(as_text=True)
+        if 'type="date"' in html and "</body>" in html:
+            html = html.replace("</body>", DATE_FORMAT_SCRIPT + "\n</body>", 1)
+            response.set_data(html)
+    return response
 
 
 if __name__ == '__main__':
