@@ -3439,7 +3439,7 @@ document.addEventListener("DOMContentLoaded", () => {
         label.textContent = formatDMY(input.value);
 
         const icon = document.createElement("span");
-        icon.textContent = "📅";
+        icon.textContent = "🗓️";
 
         input.parentNode.insertBefore(wrap, input);
         wrap.appendChild(label);
