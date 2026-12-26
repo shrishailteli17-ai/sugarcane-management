@@ -11,11 +11,15 @@
         p.sub { margin: 0 0 18px; color: #8f3131; font-size: 14px; text-align: center; }
         label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; color: #333; }
         input { width: 100%; padding: 11px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        .pwd-wrap { position: relative; margin-top: 6px; }
+        .pwd-wrap input { margin-top: 0; padding-right: 42px; }
+        .eye-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; width: auto; margin: 0; padding: 4px; cursor: pointer; font-size: 18px; color: #555; line-height: 1; }
+        .eye-btn:hover { background: none; color: #1b5e20; }
         .forgot-link { text-align: right; margin-top: 8px; font-size: 13px; }
         .forgot-link a { color: #2e7d32; font-weight: bold; text-decoration: none; }
         .forgot-link a:hover { text-decoration: underline; }
-        button { width: 100%; padding: 12px; margin-top: 16px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
-        button:hover { background: #1b5e20; }
+        button[type="submit"] { width: 100%; padding: 12px; margin-top: 16px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button[type="submit"]:hover { background: #1b5e20; }
         .flash { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; text-align: center; }
         .flash.error { background: #ffebee; color: #c62828; }
         .flash.success { background: #e8f5e9; color: #2e7d32; }
@@ -40,7 +44,10 @@
                    value="{{ pending_mobile or '' }}" placeholder="10-digit mobile number" required>
 
             <label for="pin">Password</label>
-            <input type="password" id="pin" name="pin" placeholder="Enter your password" required>
+            <div class="pwd-wrap">
+                <input type="password" id="pin" name="pin" placeholder="Enter your password" required>
+                <button type="button" class="eye-btn" onclick="togglePwd('pin', this)" aria-label="Show password">👁️</button>
+            </div>
 
             <div class="forgot-link">
                 <a href="{{ url_for('forgot_password') }}">Forgot Password?</a>
@@ -53,5 +60,18 @@
             New supervisor? <a href="{{ url_for('signup') }}">Create New Gang</a>
         </div>
     </div>
+
+    <script>
+        function togglePwd(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (input.type === "password") {
+                input.type = "text";
+                btn.textContent = "🙈";
+            } else {
+                input.type = "password";
+                btn.textContent = "👁️";
+            }
+        }
+    </script>
 </body>
 </html>

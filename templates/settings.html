@@ -11,10 +11,14 @@
         p.sub { margin: 0 0 18px; color: #555; font-size: 14px; text-align: center; }
         label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; color: #333; }
         input { width: 100%; padding: 11px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        .pwd-wrap { position: relative; margin-top: 6px; }
+        .pwd-wrap input { margin-top: 0; padding-right: 42px; }
+        .eye-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; width: auto; margin: 0; padding: 4px; cursor: pointer; font-size: 18px; color: #555; line-height: 1; }
+        .eye-btn:hover { background: none; color: #1b5e20; }
         .hint { font-size: 12px; color: #666; margin-top: 4px; }
         hr { border: none; border-top: 1px solid #e0e0e0; margin: 18px 0 8px; }
-        button { width: 100%; padding: 12px; margin-top: 18px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
-        button:hover { background: #1b5e20; }
+        button[type="submit"] { width: 100%; padding: 12px; margin-top: 18px; background: #2e7d32; color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button[type="submit"]:hover { background: #1b5e20; }
         .flash { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; text-align: center; }
         .flash.error { background: #ffebee; color: #c62828; }
         .flash.success { background: #e8f5e9; color: #2e7d32; }
@@ -49,15 +53,21 @@
             <hr>
 
             <label for="new_password">Change Password (Optional)</label>
-            <input type="password" id="new_password" name="new_password"
-                   minlength="8" autocomplete="new-password"
-                   placeholder="Leave blank to keep current password">
+            <div class="pwd-wrap">
+                <input type="password" id="new_password" name="new_password"
+                       minlength="8" autocomplete="new-password"
+                       placeholder="Leave blank to keep current password">
+                <button type="button" class="eye-btn" onclick="togglePwd('new_password', this)" aria-label="Show new password">👁️</button>
+            </div>
             <div class="hint">If changing: min 8 characters, at least 1 number and 1 symbol.</div>
 
             <label for="new_recovery_pin">Set / Update 8-Digit Recovery PIN (Optional)</label>
-            <input type="password" id="new_recovery_pin" name="new_recovery_pin"
-                   pattern="\d{8}" maxlength="8" inputmode="numeric"
-                   autocomplete="new-password" placeholder="Leave blank to keep current PIN">
+            <div class="pwd-wrap">
+                <input type="password" id="new_recovery_pin" name="new_recovery_pin"
+                       pattern="\d{8}" maxlength="8" inputmode="numeric"
+                       autocomplete="new-password" placeholder="Leave blank to keep current PIN">
+                <button type="button" class="eye-btn" onclick="togglePwd('new_recovery_pin', this)" aria-label="Show recovery PIN">👁️</button>
+            </div>
             <div class="hint">Used to reset your password if you forget it. Must be exactly 8 digits.</div>
 
             <button type="submit">Save Settings</button>
@@ -69,6 +79,17 @@
     </div>
 
     <script>
+        function togglePwd(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (input.type === "password") {
+                input.type = "text";
+                btn.textContent = "🙈";
+            } else {
+                input.type = "password";
+                btn.textContent = "👁️";
+            }
+        }
+
         let timer;
         const enInput = document.getElementById("gang_name_en");
         const knInput = document.getElementById("gang_name_kn");
