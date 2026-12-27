@@ -2,142 +2,297 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Archived Workers</title>
-
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-
     <style>
-        .archive-container {
-            padding: 25px;
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
         }
 
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background: #f4f7f5;
+            color: #1f2933;
+            padding: 12px;
+        }
+
+        .archive-container {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        /* Header */
         .archive-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 15px;
-            flex-wrap: wrap;
-            margin-bottom: 22px;
+            gap: 10px;
+            margin-bottom: 14px;
         }
 
         .archive-header h1 {
-            margin-bottom: 6px;
+            font-size: 20px;
+            color: #14532d;
         }
 
         .archive-back {
             display: inline-block;
-            padding: 10px 16px;
+            padding: 8px 12px;
             border-radius: 8px;
-            background: #eeeeee;
-            color: #222;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: #166534;
             text-decoration: none;
+            font-weight: 700;
+            font-size: 13.5px;
+            white-space: nowrap;
         }
 
-        .archive-table-wrap {
-            width: 100%;
-            overflow-x: auto;
-            background: white;
-            border-radius: 12px;
-            padding: 10px;
-        }
-
-        .archive-table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 750px;
-        }
-
-        .archive-table th,
-        .archive-table td {
-            padding: 14px 12px;
-            border-bottom: 1px solid #eeeeee;
-            text-align: left;
-        }
-
-        .archive-table th {
-            background: #f7f7f7;
-        }
-
-        .action-buttons {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .restore-button,
-        .permanent-delete-button {
-            border: none;
-            color: white;
-            padding: 9px 13px;
-            border-radius: 7px;
-            cursor: pointer;
+        /* Flash Messages */
+        .flash-message {
+            padding: 11px 14px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            font-size: 13.5px;
             font-weight: 600;
         }
 
-        .restore-button {
-            background: #198754;
+        .flash-message.success { background: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
+        .flash-message.error { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+
+        /* Bulk Action Bar */
+        .bulk-bar {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
         }
 
-        .restore-button:hover {
-            background: #146c43;
+        .btn-all {
+            padding: 9px 14px;
+            border-radius: 9px;
+            border: 2px solid #166534;
+            background: #ffffff;
+            color: #166534;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
         }
 
-        .permanent-delete-button {
+        .btn-all.active {
+            background: #dcfce7;
+            color: #14532d;
+        }
+
+        .btn-bulk-delete {
+            flex: 1;
+            max-width: 280px;
+            padding: 10px 14px;
+            border-radius: 9px;
+            border: none;
             background: #dc3545;
+            color: #ffffff;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
         }
 
-        .permanent-delete-button:hover {
-            background: #b02a37;
+        .btn-bulk-delete:hover { background: #b02a37; }
+        .btn-bulk-delete:disabled {
+            background: #e2e8f0;
+            color: #94a3b8;
+            cursor: not-allowed;
         }
+
+        /* Worker List (No Horizontal Scroll) */
+        .worker-list {
+            background: #ffffff;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        }
+
+        .worker-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px;
+            border-bottom: 1px solid #f1f5f9;
+            border-left: 4px solid transparent;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s ease, border-left-color 0.15s ease;
+        }
+
+        .worker-card:last-child { border-bottom: none; }
+        .worker-card.selected {
+            background: #fef2f2;
+            border-left-color: #dc3545;
+        }
+
+        .worker-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .select-box {
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            border: 2px solid #cbd5e1;
+            background: #f8fafc;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .worker-card.selected .select-box {
+            background: #dc3545;
+            border-color: #dc3545;
+            color: #ffffff;
+        }
+
+        .worker-info {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .worker-top {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .id-tag {
+            font-size: 11px;
+            font-weight: 700;
+            background: #e8f5ec;
+            color: #166534;
+            padding: 2px 6px;
+            border-radius: 5px;
+        }
+
+        .en-name {
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #0f172a;
+            word-break: break-word;
+        }
+
+        .kn-name {
+            font-size: 12.5px;
+            color: #475569;
+            margin-top: 2px;
+            word-break: break-word;
+        }
+
+        .mobile-num {
+            font-size: 11.5px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .restore-btn {
+            border: none;
+            background: #198754;
+            color: #ffffff;
+            padding: 8px 12px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .restore-btn:hover { background: #146c43; }
+
+        .hidden-check { display: none; }
 
         .empty-archive {
-            padding: 35px 15px;
+            padding: 36px 15px;
             text-align: center;
-            color: #777;
+            color: #64748b;
         }
 
-        .flash-message {
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 15px;
-        }
-
-        .flash-message.success {
-            background: #d1e7dd;
-            color: #0f5132;
-        }
-
-        .flash-message.error {
-            background: #f8d7da;
-            color: #842029;
-        }
-
-        /* Dark Theme */
-        body.dark-theme .archive-back {
-            background: #1d2722;
+        /* ================= DARK THEME ================= */
+        body.dark-theme {
+            background: #0d110f;
             color: #e6efe9;
-            border: 1px solid #2f3f37;
         }
 
-        body.dark-theme .archive-table-wrap {
+        body.dark-theme .archive-header h1 { color: #86efac; }
+
+        body.dark-theme .archive-back,
+        body.dark-theme .bulk-bar,
+        body.dark-theme .worker-list {
             background: #161c19;
             border: 1px solid #26322c;
+            box-shadow: none;
         }
 
-        body.dark-theme .archive-table th {
-            background: #101613;
+        body.dark-theme .archive-back { color: #86efac; }
+
+        body.dark-theme .btn-all {
+            background: #161c19;
+            color: #86efac;
+            border-color: #2b7a52;
+        }
+
+        body.dark-theme .btn-all.active { background: #183627; }
+
+        body.dark-theme .btn-bulk-delete:disabled {
+            background: #232d28;
+            color: #64748b;
+        }
+
+        body.dark-theme .worker-card { border-bottom-color: #26322c; }
+        body.dark-theme .worker-card.selected {
+            background: #2b1619;
+            border-left-color: #ef4444;
+        }
+
+        body.dark-theme .select-box {
+            background: #1d2722;
+            border-color: #2f3f37;
+            color: #93a69b;
+        }
+
+        body.dark-theme .id-tag {
+            background: #183627;
             color: #86efac;
         }
 
-        body.dark-theme .archive-table th,
-        body.dark-theme .archive-table td {
-            border-bottom-color: #26322c;
-        }
-
-        body.dark-theme .empty-archive {
-            color: #93a69b;
-        }
+        body.dark-theme .en-name { color: #f0f7f3; }
+        body.dark-theme .kn-name,
+        body.dark-theme .mobile-num,
+        body.dark-theme .empty-archive { color: #93a69b; }
     </style>
 </head>
 
@@ -149,117 +304,134 @@
 </script>
 
 <div class="archive-container">
-
     <div class="archive-header">
-        <div>
-            <h1>Archived Workers</h1>
-            <p>View, restore or permanently delete archived workers.</p>
-        </div>
-
-        <a href="{{ url_for('workers') }}" class="archive-back">
-            ← Back to Workers
-        </a>
+        <h1>Archived Workers</h1>
+        <a href="{{ url_for('workers') }}" class="archive-back">← Workers</a>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
             {% for category, message in messages %}
-                <div class="flash-message {{ category }}">
-                    {{ message }}
-                </div>
+                <div class="flash-message {{ category }}">{{ message }}</div>
             {% endfor %}
         {% endif %}
     {% endwith %}
 
-    <div class="archive-table-wrap">
+    {% if workers %}
+    <form method="POST" action="{{ url_for('bulk_permanently_delete_workers') }}" id="bulkDeleteForm">
+        <div class="bulk-bar">
+            <button type="button" id="allBtn" class="btn-all" onclick="toggleAll()">All</button>
+            <button type="submit" id="bulkDeleteBtn" class="btn-bulk-delete" disabled>
+                🗑️ Delete Permanently (0)
+            </button>
+        </div>
 
-        {% if workers %}
+        <div class="worker-list">
+            {% for worker in workers %}
+            <div class="worker-card" data-serial="{{ loop.index }}" onclick="toggleCard(this)">
+                <input type="checkbox" class="hidden-check worker-check" name="worker_ids" value="{{ worker.id }}">
 
-        <table class="archive-table">
-            <thead>
-                <tr>
-                    <th>Worker ID</th>
-                    <th>English Name</th>
-                    <th>Kannada Name</th>
-                    <th>Mobile Number</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                {% for worker in workers %}
-                <tr>
-                    <td>#{{ worker.id }}</td>
-                    <td>{{ worker.english_name }}</td>
-                    <td>{{ worker.kannada_name }}</td>
-                    <td>{{ worker.mobile }}</td>
-
-                    <td>
-                        <div class="action-buttons">
-                            <form
-                                method="POST"
-                                action="{{ url_for('restore_worker', worker_id=worker.id) }}"
-                                onsubmit="return confirm('Restore this worker? All previous records will remain connected to this worker.');"
-                            >
-                                <button type="submit" class="restore-button">
-                                    Restore
-                                </button>
-                            </form>
-
-                            <form
-                                method="POST"
-                                action="{{ url_for('permanently_delete_worker', worker_id=worker.id) }}"
-                                class="permanent-delete-form"
-                                data-worker-name="{{ worker.english_name }}"
-                                data-worker-id="{{ worker.id }}"
-                            >
-                                <button type="submit" class="permanent-delete-button">
-                                    Delete Permanently
-                                </button>
-                            </form>
+                <div class="worker-left">
+                    <div class="select-box">{{ loop.index }}</div>
+                    <div class="worker-info">
+                        <div class="worker-top">
+                            <span class="id-tag">#{{ worker.id }}</span>
+                            <span class="en-name">{{ worker.english_name }}</span>
                         </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                        <div class="kn-name">{{ worker.kannada_name }}</div>
+                        <div class="mobile-num">📞 {{ worker.mobile }}</div>
+                    </div>
+                </div>
 
-        {% else %}
+                <button
+                    type="button"
+                    class="restore-btn"
+                    data-action="{{ url_for('restore_worker', worker_id=worker.id) }}"
+                    data-name="{{ worker.english_name }}"
+                    onclick="event.stopPropagation(); restoreSingle(this)"
+                >
+                    Restore
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+    </form>
 
+    <!-- Hidden form for single Restore action -->
+    <form method="POST" id="singleRestoreForm" style="display:none;"></form>
+
+    {% else %}
+    <div class="worker-list">
         <div class="empty-archive">
             <h3>No Archived Workers</h3>
             <p>Workers you archive will appear here.</p>
         </div>
-
-        {% endif %}
-
     </div>
-
+    {% endif %}
 </div>
 
 <script>
-    document.querySelectorAll('.permanent-delete-form').forEach(function (form) {
-        form.addEventListener('submit', function (event) {
-            var name = form.dataset.workerName || 'Unknown worker';
-            var workerId = form.dataset.workerId;
+    function updateBulkUI() {
+        const cards = document.querySelectorAll('.worker-card');
+        const checkedCount = document.querySelectorAll('.worker-check:checked').length;
+        const allBtn = document.getElementById('allBtn');
+        const delBtn = document.getElementById('bulkDeleteBtn');
 
-            if (!confirmPermanentDelete(name, workerId)) {
-                event.preventDefault();
-            }
+        delBtn.textContent = `🗑️ Delete Permanently (${checkedCount})`;
+        delBtn.disabled = checkedCount === 0;
+
+        const allSelected = cards.length > 0 && checkedCount === cards.length;
+        allBtn.classList.toggle('active', allSelected);
+        allBtn.textContent = allSelected ? '✓ All' : 'All';
+    }
+
+    function toggleCard(card) {
+        const cb = card.querySelector('.worker-check');
+        const box = card.querySelector('.select-box');
+        cb.checked = !cb.checked;
+        card.classList.toggle('selected', cb.checked);
+        box.textContent = cb.checked ? '✓' : card.dataset.serial;
+        updateBulkUI();
+    }
+
+    function toggleAll() {
+        const cards = document.querySelectorAll('.worker-card');
+        const checkedCount = document.querySelectorAll('.worker-check:checked').length;
+        const shouldSelectAll = checkedCount < cards.length;
+
+        cards.forEach(card => {
+            const cb = card.querySelector('.worker-check');
+            const box = card.querySelector('.select-box');
+            cb.checked = shouldSelectAll;
+            card.classList.toggle('selected', shouldSelectAll);
+            box.textContent = shouldSelectAll ? '✓' : card.dataset.serial;
         });
-    });
+        updateBulkUI();
+    }
 
-    function confirmPermanentDelete(name, workerId) {
-        return confirm(
-            "WARNING!\n\n" +
-            "You are about to permanently delete:\n" +
-            name + " (Worker ID: " + workerId + ")\n\n" +
-            "Linked records will also be deleted.\n" +
-            "This action cannot be undone.\n\n" +
-            "Are you absolutely sure?"
-        );
+    function restoreSingle(button) {
+        const name = button.dataset.name;
+        if (confirm('Restore "' + name + '"? All previous records will remain connected.')) {
+            const form = document.getElementById('singleRestoreForm');
+            form.action = button.dataset.action;
+            form.submit();
+        }
+    }
+
+    const bulkForm = document.getElementById('bulkDeleteForm');
+    if (bulkForm) {
+        bulkForm.addEventListener('submit', function(e) {
+            const count = document.querySelectorAll('.worker-check:checked').length;
+            if (count === 0) {
+                e.preventDefault();
+                return;
+            }
+            const ok = confirm(
+                `WARNING!\n\nYou are about to permanently delete ${count} worker(s) and their linked records.\nThis cannot be undone.\n\nAre you sure?`
+            );
+            if (!ok) e.preventDefault();
+        });
     }
 </script>
-
 </body>
 </html>

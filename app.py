@@ -2631,7 +2631,9 @@ def daily_wages():
     gid = current_gang_id()
     selected_date = normalize_date(request.args.get('date'))
     conn = get_db()
-    enriched_workers, trip_count, per_trip_info = build_enriched_workers_for_date(conn, gid, selected_date, order_by="w.id ASC")
+    enriched_workers, trip_count, per_trip_info = build_enriched_workers_for_date(
+        conn, gid, selected_date, order_by="w.id DESC"
+    )
     conn.close()
     return render_template(
         "daily_wages.html", workers=enriched_workers, selected_date=selected_date,
@@ -2696,8 +2698,15 @@ def send_daily_sms():
 
     conn = get_db()
     gang = get_gang(conn, gid)
-    enriched_workers, _, _ = build_enriched_workers_for_date(conn, gid, selected_date, order_by="w.id ASC")
+    enriched_workers, _, _ = build_enriched_workers_for_date(
+        conn, gid, selected_date, order_by="w.id DESC"
+    )
     conn.close()
+
+    sms_token = (gang["sms_token"] or "").strip() or (PHONE_SMS_TOKEN if gid == 1 else "")
+    if not sms_token:
+        flash("Add your Traccar SMS Token in Settings before sending SMS.", "error")
+        return redirect(url_for("daily_wages", date=selected_date))
 
     if not any(w["any_tonnage"] for w in enriched_workers):
         flash(f"Tonnage is not entered for {disp_date} yet. Enter tonnage first.", "error")
@@ -2710,7 +2719,6 @@ def send_daily_sms():
 
     g_en = gang["gang_name_en"]
     g_kn = gang["gang_name_kn"]
-    sms_token = (gang["sms_token"] or "").strip() or (PHONE_SMS_TOKEN if gid == 1 else "")
 
     sent_count, failed_count = 0, 0
     for w in workers_to_send:
@@ -2723,14 +2731,11 @@ def send_daily_sms():
         failed_count += 0 if ok else 1
         time.sleep(0.5)
 
-    if not sms_token:
-        flash(f"Test Mode (Add your Traccar SMS Token in Settings): Prepared SMS for {sent_count} worker(s).", "success")
-    elif failed_count == 0:
+    if failed_count == 0:
         flash(f"SMS sent to {sent_count} selected worker(s) for {disp_date}!", "success")
     else:
         flash(f"Sent to {sent_count}, failed for {failed_count}. Check Traccar app.", "error")
     return redirect(url_for("daily_wages", date=selected_date))
-
 
 # =====================================
 # ATTENDANCE & TONNAGE (SAME / DIFFERENT TROLLEY SYSTEM)
@@ -2758,7 +2763,7 @@ def attendance():
         FROM workers w
         LEFT JOIN attendance a ON w.id = a.worker_id AND a.work_date = ? AND a.trip_no = ?
         WHERE w.gang_id = ? AND w.is_active = 1
-        ORDER BY w.id ASC
+        ORDER BY w.id DESC
     """, (selected_date, selected_trip, gid)).fetchall()
     trolley_mode = get_trolley_mode(conn, gid, selected_date, selected_trip)
     conn.close()
@@ -3362,6 +3367,39 @@ def permanently_delete_worker(worker_id):
     finally:
         conn.close()
     return redirect(url_for('archived_workers'))
+@app.route("/archived-workers/bulk-delete", methods=["POST"])
+@login_required
+def bulk_permanently_delete_workers():
+    gang_id = session["gang_id"]
+    worker_ids = [int(wid) for wid in request.form.getlist("worker_ids") if wid.isdigit()]
+
+    if not worker_ids:
+        flash("Please select at least 1 worker to delete.", "error")
+        return redirect(url_for("archived_workers"))
+
+    conn = get_db()
+    placeholders = ",".join("?" for _ in worker_ids)
+    params = (*worker_ids, gang_id)
+
+    # Delete linked records first (keep in sync with your permanently_delete_worker route)
+    for table in ("attendance", "advances", "daily_wages"):
+        try:
+            conn.execute(
+                f"DELETE FROM {table} WHERE worker_id IN ({placeholders}) AND gang_id = ?",
+                params,
+            )
+        except Exception:
+            pass
+
+    conn.execute(
+        f"DELETE FROM workers WHERE id IN ({placeholders}) AND gang_id = ?",
+        params,
+    )
+    conn.commit()
+    conn.close()
+
+    flash(f"Permanently deleted {len(worker_ids)} worker(s).", "success")
+    return redirect(url_for("archived_workers"))
 
 
 @app.route('/transliterate', methods=['GET', 'POST'])
@@ -3382,6 +3420,77 @@ def transliterate():
             converted_words.append(word)
     converted = " ".join(converted_words)
     return jsonify({'kannada': converted, 'result': converted})
+
+
+CUSTOM_KANNADA_MAP = {}
+
+
+def fetch_google_kannada(text, num=5):
+    url = "https://inputtools.google.com/request?" + urllib.parse.urlencode({
+        "text": text,
+        "itc": "kn-t-i0-und",
+        "num": num,
+        "cp": 0,
+        "cs": 1,
+        "ie": "utf-8",
+        "oe": "utf-8",
+        "app": "demopage",
+    })
+    with urllib.request.urlopen(
+        urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}),
+        timeout=5,
+    ) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    if not data or data[0] != "SUCCESS" or not data[1]:
+        return [text]
+
+    suggestions = data[1][0][1] if len(data[1][0]) > 1 else []
+    return suggestions[:num] if suggestions else [text]
+
+
+@app.route("/kannada-suggest")
+def kannada_suggest():
+    text = request.args.get("text", "").strip()
+    if not text:
+        return jsonify({"suggestions": []})
+
+    words = text.split()
+    prefix_words = []
+
+    # Convert previous words first (if user typed multiple words)
+    for w in words[:-1]:
+        low = w.lower()
+        if low in CUSTOM_KANNADA_MAP:
+            prefix_words.append(CUSTOM_KANNADA_MAP[low])
+        else:
+            try:
+                prefix_words.append(fetch_google_kannada(w, num=1)[0])
+            except Exception:
+                prefix_words.append(w)
+
+    # Get top 3 unique Kannada suggestions for the last word
+    last_word = words[-1]
+    low_last = last_word.lower()
+    candidates = []
+
+    if low_last in CUSTOM_KANNADA_MAP:
+        candidates.append(CUSTOM_KANNADA_MAP[low_last])
+
+    try:
+        for item in fetch_google_kannada(last_word, num=5):
+            if item not in candidates:
+                candidates.append(item)
+            if len(candidates) == 3:
+                break
+    except Exception:
+        if not candidates:
+            candidates = [last_word]
+
+    prefix = " ".join(prefix_words)
+    suggestions = [f"{prefix} {c}".strip() for c in candidates[:3]]
+
+    return jsonify({"suggestions": suggestions})
 
 DATE_FORMAT_SCRIPT = """
 <script>
