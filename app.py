@@ -3367,40 +3367,54 @@ def permanently_delete_worker(worker_id):
     finally:
         conn.close()
     return redirect(url_for('archived_workers'))
+
 @app.route("/archived-workers/bulk-delete", methods=["POST"])
 @login_required
 def bulk_permanently_delete_workers():
-    gang_id = session["gang_id"]
+    gid = current_gang_id()
     worker_ids = [int(wid) for wid in request.form.getlist("worker_ids") if wid.isdigit()]
 
     if not worker_ids:
         flash("Please select at least 1 worker to delete.", "error")
-        return redirect(url_for("archived_workers"))
+        return redirect(request.referrer or url_for("workers"))
 
     conn = get_db()
     placeholders = ",".join("?" for _ in worker_ids)
-    params = (*worker_ids, gang_id)
 
-    # Delete linked records first (keep in sync with your permanently_delete_worker route)
-    for table in ("attendance", "advances", "daily_wages"):
-        try:
-            conn.execute(
-                f"DELETE FROM {table} WHERE worker_id IN ({placeholders}) AND gang_id = ?",
-                params,
-            )
-        except Exception:
-            pass
+    # 1. Verify selected workers belong to this gang
+    rows = conn.execute(
+        f"SELECT id FROM workers WHERE id IN ({placeholders}) AND gang_id = ?",
+        (*worker_ids, gid),
+    ).fetchall()
+    valid_ids = [r["id"] for r in rows]
 
+    if not valid_ids:
+        conn.close()
+        flash("No matching workers found to delete.", "error")
+        return redirect(request.referrer or url_for("workers"))
+
+    v_placeholders = ",".join("?" for _ in valid_ids)
+
+    # 2. Delete linked rows from any table that has a worker_id column
+    tables = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name != 'workers'"
+    ).fetchall()
+    for t in tables:
+        tname = t["name"]
+        cols = [c["name"] for c in conn.execute(f"PRAGMA table_info({tname})").fetchall()]
+        if "worker_id" in cols:
+            conn.execute(f"DELETE FROM {tname} WHERE worker_id IN ({v_placeholders})", valid_ids)
+
+    # 3. Delete the workers
     conn.execute(
-        f"DELETE FROM workers WHERE id IN ({placeholders}) AND gang_id = ?",
-        params,
+        f"DELETE FROM workers WHERE id IN ({v_placeholders}) AND gang_id = ?",
+        (*valid_ids, gid),
     )
     conn.commit()
     conn.close()
 
-    flash(f"Permanently deleted {len(worker_ids)} worker(s).", "success")
-    return redirect(url_for("archived_workers"))
-
+    flash(f"Permanently deleted {len(valid_ids)} worker(s).", "success")
+    return redirect(request.referrer or url_for("workers"))
 
 @app.route('/transliterate', methods=['GET', 'POST'])
 def transliterate():
