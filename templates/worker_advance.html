@@ -616,16 +616,34 @@
 </div>
 
 <script>
-    function changeDate(days) {
-        const input = document.getElementById("tx_date");
-        if (!input.value) return;
-        const [y, m, d] = input.value.split("-").map(Number);
-        const date = new Date(y, m - 1, d + days);
-        const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, "0");
-        const dd = String(date.getDate()).padStart(2, "0");
-        input.value = `${yyyy}-${mm}-${dd}`;
+   function changeDate(days) {
+    const input = document.getElementById('datePicker') || document.querySelector('input[type="date"]');
+    const raw = "{{ selected_date }}" || (input ? input.value : "");
+    const parts = raw.split('-').map(Number);
+
+    let yyyy, mm, dd;
+    if (parts[0] > 31) {
+        // YYYY-MM-DD
+        [yyyy, mm, dd] = parts;
+    } else {
+        // DD-MM-YYYY
+        [dd, mm, yyyy] = parts;
     }
+
+    const d = new Date(yyyy, mm - 1, dd);
+    d.setDate(d.getDate() + days);
+
+    const nextDate = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0')
+    ].join('-');
+
+    const paramName = (input && input.name) ? input.name : 'date';
+    const url = new URL(window.location.href);
+    url.searchParams.set(paramName, nextDate);
+    window.location.href = url.toString();
+}
 </script>
 
 </body>
