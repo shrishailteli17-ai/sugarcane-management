@@ -773,33 +773,30 @@
 </div>
 
 <script>
-   function changeDate(days) {
+function changeDate(days) {
     const input = document.getElementById('datePicker') || document.querySelector('input[type="date"]');
-    const raw = "{{ selected_date }}" || (input ? input.value : "");
-    const parts = raw.split('-').map(Number);
+    if (!input) return;
 
-    let yyyy, mm, dd;
-    if (parts[0] > 31) {
-        // YYYY-MM-DD
-        [yyyy, mm, dd] = parts;
+    const raw = input.value;
+    let d;
+    if (raw && raw.includes('-')) {
+        const parts = raw.split('-').map(Number);
+        d = parts[0] > 31
+            ? new Date(parts[0], parts[1] - 1, parts[2])   // YYYY-MM-DD
+            : new Date(parts[2], parts[1] - 1, parts[0]);  // DD-MM-YYYY
     } else {
-        // DD-MM-YYYY
-        [dd, mm, yyyy] = parts;
+        d = new Date();
     }
 
-    const d = new Date(yyyy, mm - 1, dd);
     d.setDate(d.getDate() + days);
 
-    const nextDate = [
-        d.getFullYear(),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0')
-    ].join('-');
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
 
-    const paramName = (input && input.name) ? input.name : 'date';
-    const url = new URL(window.location.href);
-    url.searchParams.set(paramName, nextDate);
-    window.location.href = url.toString();
+    input.value = `${yyyy}-${mm}-${dd}`;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 </script>
 
