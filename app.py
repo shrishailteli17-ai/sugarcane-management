@@ -932,7 +932,7 @@ def advance():
         LEFT JOIN advances av ON w.id = av.worker_id
         WHERE w.gang_id = ? AND w.is_active = 1
         GROUP BY w.id
-        ORDER BY w.id ASC
+        ORDER BY w.id DESC
     """, (gid,)).fetchall()
     conn.close()
 
@@ -1062,7 +1062,7 @@ def middle_taken():
         LEFT JOIN middle_taken mt ON w.id = mt.worker_id
         WHERE w.gang_id = ? AND w.is_active = 1
         GROUP BY w.id
-        ORDER BY w.id ASC
+        ORDER BY w.id DESC
     """, (gid,)).fetchall()
     conn.close()
 
@@ -1311,7 +1311,7 @@ def worker_needs():
         LEFT JOIN worker_needs wn ON w.id = wn.worker_id
         WHERE w.gang_id = ? AND w.is_active = 1
         GROUP BY w.id
-        ORDER BY remaining_amount DESC, w.id ASC
+        ORDER BY remaining_amount DESC, w.id DESC
     """, (gid,)).fetchall()
     conn.close()
 
@@ -1618,7 +1618,7 @@ def trip_payment():
 
     conn = get_db()
     active_workers = conn.execute(
-        "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id ASC",
+        "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
         (gid,)
     ).fetchall()
 
@@ -2079,7 +2079,7 @@ def hecchad():
         )
 
     active_workers = conn.execute(
-        "SELECT id, english_name, kannada_name FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id ASC",
+        "SELECT id, english_name, kannada_name FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
         (gid,)
     ).fetchall()
 
@@ -2158,7 +2158,7 @@ def hecchad():
     worker_unpaid_gross = {int(w["id"]): 0 for w in active_workers}
     worker_has_unpaid_wage = {int(w["id"]): False for w in active_workers}
     for iso_d in date_list:
-        enriched, _, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id ASC")
+        enriched, _, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id DESC")
         for ew in enriched:
             wid = int(ew["id"])
             if wid in worker_unpaid_gross and ew["any_tonnage"] and (wid, iso_d) not in paid_dates_set:
@@ -2245,7 +2245,7 @@ def save_hecchad():
 
     conn = get_db()
     active_workers = conn.execute(
-        "SELECT id FROM workers WHERE gang_id = ? AND is_active = 1", (gid,)
+        "SELECT id FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC", (gid,)
     ).fetchall()
 
     saved_count = 0

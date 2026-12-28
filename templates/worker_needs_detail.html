@@ -7,13 +7,13 @@
     <title>{{ worker['english_name'] }} - Worker Needs</title>
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
+       * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
 
         html, body {
             max-width: 100%;
@@ -619,8 +619,8 @@
 </div>
 
 <script>
-function changeDate(days) {
-    const input = document.getElementById('datePicker') || document.querySelector('input[type="date"]');
+function shiftTxDate(days) {
+    const input = document.getElementById('tx_date') || document.getElementById('datePicker') || document.querySelector('input[type="date"]');
     if (!input) return;
 
     const raw = input.value;
@@ -644,6 +644,9 @@ function changeDate(days) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
 }
+
+// Keep alias in case another page's buttons call changeDate()
+const changeDate = shiftTxDate;
 </script>
 
 </body>
