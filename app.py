@@ -1624,7 +1624,10 @@ def trip_payment():
             date_headers=[], workers_rows=[], grand_gross_payment=0,
             grand_worker_needs=0.0, grand_middle_taken=0.0,
             grand_prev_hecchad_applied=0.0, grand_net_payment=0.0,
-            grand_remaining=0, any_unpaid=False
+            grand_remaining=0, any_unpaid=False,
+            grand_confirmed_gross=0, grand_confirmed_worker_needs=0.0,
+            grand_confirmed_middle_taken=0.0, grand_confirmed_hecchad=0.0,
+            grand_confirmed_net=0.0
         )
 
     date_list, curr = [], d_from
@@ -1637,6 +1640,16 @@ def trip_payment():
         "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
         (gid,)
     ).fetchall()
+
+    # Keep previously confirmed deductions visible without charging them again.
+    confirmed_rows = conn.execute("""
+        SELECT tp.worker_id, tp.gross_payment, tp.worker_needs_deducted,
+               tp.middle_taken_deducted, tp.hecchad_deducted, tp.net_payment, tp.paid_date
+        FROM trip_payments tp
+        JOIN workers w ON w.id = tp.worker_id
+        WHERE w.gang_id = ? AND tp.from_date = ? AND tp.to_date = ?
+    """, (gid, from_date_str, to_date_str)).fetchall()
+    confirmed_map = {int(r["worker_id"]): r for r in confirmed_rows}
 
     paid_date_rows = conn.execute("""
         SELECT p.worker_id, p.work_date, p.wage_paid, p.paid_date
@@ -1779,8 +1792,16 @@ def trip_payment():
         grand_worker_needs += needs_amt
         grand_middle_taken += middle_amt
         grand_net_payment += net_payment
+        confirmed = confirmed_map.get(wid)
         workers_rows.append({
             "id": wid,
+            "has_confirmed_payment": confirmed is not None,
+            "confirmed_gross_payment": int(confirmed["gross_payment"]) if confirmed else 0,
+            "confirmed_worker_needs": round(float(confirmed["worker_needs_deducted"]), 2) if confirmed else 0.0,
+            "confirmed_middle_taken": round(float(confirmed["middle_taken_deducted"]), 2) if confirmed else 0.0,
+            "confirmed_hecchad": round(float(confirmed["hecchad_deducted"]), 2) if confirmed else 0.0,
+            "confirmed_net_payment": round(float(confirmed["net_payment"]), 2) if confirmed else 0.0,
+            "confirmed_paid_date": confirmed["paid_date"] if confirmed else "",
             "english_name": w["english_name"],
             "kannada_name": w["kannada_name"],
             "cells": cells,
@@ -1809,7 +1830,12 @@ def trip_payment():
         grand_prev_hecchad_applied=round(grand_prev_hecchad_applied, 2),
         grand_net_payment=round(grand_net_payment, 2),
         grand_remaining=sum(d["remaining"] for d in date_headers),
-        any_unpaid=any_unpaid
+        any_unpaid=any_unpaid,
+        grand_confirmed_gross=sum(w["confirmed_gross_payment"] for w in workers_rows),
+        grand_confirmed_worker_needs=round(sum(w["confirmed_worker_needs"] for w in workers_rows), 2),
+        grand_confirmed_middle_taken=round(sum(w["confirmed_middle_taken"] for w in workers_rows), 2),
+        grand_confirmed_hecchad=round(sum(w["confirmed_hecchad"] for w in workers_rows), 2),
+        grand_confirmed_net=round(sum(w["confirmed_net_payment"] for w in workers_rows), 2)
     )
 
 

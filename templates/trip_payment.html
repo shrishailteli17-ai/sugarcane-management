@@ -7,845 +7,147 @@
     <title>Trip Payment - Sugarcane Cutting Management</title>
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        html, body {
-            max-width: 100%;
-            overflow-x: hidden;
-        }
-
-        body {
-            background: #f4f7f5;
-            color: #222;
-            padding-bottom: 40px;
-        }
-
-        .top-header {
-            background: #174d35;
-            color: white;
-            padding: 12px 14px;
-            position: sticky;
-            top: 0;
-            z-index: 30;
-        }
-
-        .header-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-
-        .nav-btn {
-            color: white;
-            text-decoration: none;
-            background: #26764e;
-            border: none;
-            padding: 7px 12px;
-            border-radius: 7px;
-            font-size: 13px;
-            font-weight: bold;
-            cursor: pointer;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-
-        .top-header h1 {
-            font-size: 18px;
-            text-align: center;
-            flex: 1;
-            min-width: 0;
-        }
-
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+        html, body { max-width: 100%; overflow-x: hidden; }
+        body { background: #f4f7f5; color: #222; padding-bottom: 40px; }
+        .top-header { background: #174d35; color: white; padding: 12px 14px; position: sticky; top: 0; z-index: 30; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .nav-btn { color: white; text-decoration: none; background: #26764e; border: none; padding: 7px 12px; border-radius: 7px; font-size: 13px; font-weight: bold; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+        .top-header h1 { font-size: 18px; text-align: center; flex: 1; min-width: 0; }
         /* Compact Date & Range Form */
-        .range-form {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            background: rgba(255, 255, 255, 0.14);
-            padding: 9px 10px;
-            border-radius: 8px;
-            max-width: 520px;
-            margin: 0 auto;
-        }
-
-        .pay-date-row {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            width: 100%;
-        }
-
-        .pay-date-row label {
-            font-size: 12.5px;
-            font-weight: bold;
-            color: #e6f2ec;
-            white-space: nowrap;
-        }
-
-        .pay-date-row input[type="date"] {
-            background: white;
-            color: #222;
-            border: none;
-            height: 34px;
-            padding: 0 9px;
-            border-radius: 6px;
-            font-size: 13.5px;
-            font-weight: bold;
-            flex: 1;
-            max-width: 200px;
-            min-width: 0;
-        }
-
-        .from-to-row {
-            display: flex;
-            align-items: flex-end;
-            gap: 6px;
-            width: 100%;
-        }
-
-        .range-field {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-            flex: 1;
-            min-width: 0;
-        }
-
-        .range-field label {
-            font-size: 11px;
-            font-weight: bold;
-            color: #e6f2ec;
-            padding-left: 2px;
-        }
-
-        .range-field input[type="date"] {
-            background: white;
-            color: #222;
-            border: none;
-            height: 34px;
-            padding: 0 6px;
-            border-radius: 6px;
-            font-size: 12.5px;
-            font-weight: bold;
-            width: 100%;
-            min-width: 0;
-        }
-
-        .load-btn {
-            background: #ffffff;
-            color: #174d35;
-            border: none;
-            height: 34px;
-            padding: 0 13px;
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: bold;
-            cursor: pointer;
-            flex-shrink: 0;
-            white-space: nowrap;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 100%;
-            padding: 12px 14px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .flash-msg {
-            padding: 10px 13px;
-            border-radius: 8px;
-            font-size: 13.5px;
-            font-weight: bold;
-        }
-
-        .flash-msg.success {
-            background: #e0f5e7;
-            color: #146c3a;
-            border: 1px solid #b5e4c7;
-        }
-
-        .flash-msg.error {
-            background: #fde8e8;
-            color: #b42318;
-            border: 1px solid #f8b4b4;
-        }
-
-        .action-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #123c29;
-        }
-
-        .action-btns {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .range-label {
-            font-size: 14px;
-            font-weight: bold;
-            color: #123c29;
-        }
-
-        .hecchad-jump-btn {
-            color: #92400e;
-            text-decoration: none;
-            background: #fef3c7;
-            border: 1.5px solid #f59e0b;
-            padding: 7px 12px;
-            border-radius: 7px;
-            font-size: 13px;
-            font-weight: bold;
-            white-space: nowrap;
-        }
-
-        .confirm-all-btn {
-            background: #146c3a;
-            color: white;
-            border: none;
-            padding: 8px 14px;
-            border-radius: 7px;
-            font-size: 13px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .confirm-all-btn:hover {
-            background: #11582f;
-        }
-
-        .all-paid-badge {
-            display: inline-block;
-            background: #e0f5e7;
-            color: #146c3a;
-            border: 1px solid #b5e4c7;
-            padding: 6px 12px;
-            border-radius: 7px;
-            font-size: 13px;
-            font-weight: bold;
-        }
-
-        .empty-state {
-            background: white;
-            border: 1px solid #d4e0d9;
-            border-radius: 10px;
-            padding: 40px 20px;
-            text-align: center;
-            color: #5f6f66;
-        }
-
-        .empty-state h3 {
-            color: #174d35;
-            font-size: 17px;
-            margin-bottom: 6px;
-        }
-
+        .range-form { display: flex; flex-direction: column; gap: 8px; background: rgba(255, 255, 255, 0.14); padding: 9px 10px; border-radius: 8px; max-width: 520px; margin: 0 auto; }
+        .pay-date-row { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+        .pay-date-row label { font-size: 12.5px; font-weight: bold; color: #e6f2ec; white-space: nowrap; }
+        .pay-date-row input[type="date"], .pay-date-row .dmy-wrap { background: white; color: #222; border: none; height: 34px; padding: 0 9px; border-radius: 6px; font-size: 13.5px; font-weight: bold; flex: 1; max-width: 200px; min-width: 0; width: 100%; gap: 6px; }
+        .from-to-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 6px; width: 100%; }
+        .range-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; }
+        .range-field label { font-size: 11px; font-weight: bold; color: #e6f2ec; padding-left: 2px; }
+        .range-field input[type="date"], .range-field .dmy-wrap { background: white; color: #222; border: none; height: 34px; padding: 0 7px; border-radius: 6px; font-size: 12.5px; font-weight: bold; width: 100%; max-width: 100%; min-width: 0; gap: 4px; overflow: hidden; }
+        .pay-date-row .dmy-wrap input[type="date"], .range-field .dmy-wrap input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; padding: 0; border: none; cursor: pointer; }
+        .load-btn { background: #ffffff; color: #174d35; border: none; height: 34px; padding: 0 13px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
+        .container { width: 100%; max-width: 100%; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+        .flash-msg { padding: 10px 13px; border-radius: 8px; font-size: 13.5px; font-weight: bold; }
+        .flash-msg.success { background: #e0f5e7; color: #146c3a; border: 1px solid #b5e4c7; }
+        .flash-msg.error { background: #fde8e8; color: #b42318; border: 1px solid #f8b4b4; }
+        .action-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 10px; border-bottom: 2px solid #123c29; }
+        .action-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .range-label { font-size: 14px; font-weight: bold; color: #123c29; }
+        .hecchad-jump-btn { color: #92400e; text-decoration: none; background: #fef3c7; border: 1.5px solid #f59e0b; padding: 7px 12px; border-radius: 7px; font-size: 13px; font-weight: bold; white-space: nowrap; }
+        .confirm-all-btn { background: #146c3a; color: white; border: none; padding: 8px 14px; border-radius: 7px; font-size: 13px; font-weight: bold; cursor: pointer; }
+        .confirm-all-btn:hover { background: #11582f; }
+        .all-paid-badge { display: inline-block; background: #e0f5e7; color: #146c3a; border: 1px solid #b5e4c7; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: bold; }
+        .empty-state { background: white; border: 1px solid #d4e0d9; border-radius: 10px; padding: 40px 20px; text-align: center; color: #5f6f66; }
+        .empty-state h3 { color: #174d35; font-size: 17px; margin-bottom: 6px; }
         /* Scrollable Matrix Table */
-        .table-wrap {
-            background: white;
-            border: 2px solid #123c29;
-            border-radius: 10px;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        table.payment-table {
-            width: 100%;
-            border-collapse: collapse;
-            white-space: nowrap;
-        }
-
-        .payment-table th,
-        .payment-table td {
-            border: 1px solid #cbd8d1;
-            padding: 9px 11px;
-            font-size: 13.5px;
-            vertical-align: middle;
-        }
-
-        .payment-table thead th {
-            background: #eef6f1;
-            color: #174d35;
-            font-weight: bold;
-            text-align: center;
-        }
-
-        .date-block-start {
-            border-left: 2.5px solid #123c29 !important;
-        }
-
-        .date-block-end {
-            border-right: 2.5px solid #123c29 !important;
-        }
-
+        .table-wrap { background: white; border: 2px solid #123c29; border-radius: 10px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        table.payment-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+        .payment-table th, .payment-table td { border: 1px solid #cbd8d1; padding: 9px 11px; font-size: 13.5px; vertical-align: middle; }
+        .payment-table thead th { background: #eef6f1; color: #174d35; font-weight: bold; text-align: center; }
+        .date-block-start { border-left: 2.5px solid #123c29 !important; }
+        .date-block-end { border-right: 2.5px solid #123c29 !important; }
         /* Sticky Left Columns */
-        .sticky-sl {
-            position: sticky;
-            left: 0;
-            z-index: 5;
-            background: #ffffff;
-            text-align: center;
-            width: 48px;
-            min-width: 48px;
-            font-weight: bold;
-        }
-
-        .sticky-worker {
-            position: sticky;
-            left: 48px;
-            z-index: 5;
-            background: #ffffff;
-            text-align: left;
-            min-width: 155px;
-            border-right: 2.5px solid #123c29 !important;
-        }
-
-        thead .sticky-sl,
-        thead .sticky-worker,
-        tfoot .sticky-sl,
-        tfoot .sticky-worker {
-            background: #eef6f1;
-            z-index: 10;
-        }
-
-        tfoot tr.rem-row .sticky-sl,
-        tfoot tr.rem-row .sticky-worker {
-            background: #fffbeb;
-        }
-
-        .date-head-cell {
-            background: #174d35 !important;
-            color: #ffffff !important;
-            font-size: 13.5px;
-            padding: 8px 10px !important;
-        }
-
-        .owner-head-sub {
-            display: block;
-            font-size: 11.5px;
-            font-weight: 600;
-            color: #bbf7d0;
-            margin-top: 2px;
-            white-space: normal;
-            line-height: 1.2;
-        }
-
-        .ton-head-cell {
-            background: #e4f3ea !important;
-            color: #12442c !important;
-            font-size: 12.5px;
-            padding: 6px 8px !important;
-        }
-
-        .amt-head-cell {
-            background: #f5fbf7 !important;
-            color: #146c3a !important;
-            font-size: 13px;
-            padding: 6px 8px !important;
-        }
-
-        .sub-head-cell {
-            background: #eef6f1 !important;
-            color: #174d35 !important;
-            font-size: 12px;
-            padding: 6px 8px !important;
-            border-bottom: 2px solid #123c29 !important;
-        }
-
-        .worker-en {
-            font-weight: bold;
-            color: #222;
-            display: block;
-            line-height: 1.25;
-        }
-
-        .worker-kn {
-            font-size: 12px;
-            color: #5f6f66;
-            display: block;
-            margin-top: 1px;
-            line-height: 1.25;
-        }
-
-        .cell-sess {
-            text-align: center;
-            color: #374151;
-        }
-
-        .cell-wage {
-            text-align: right;
-            color: #174d35;
-            font-weight: bold;
-        }
-
+        .sticky-sl { position: sticky; left: 0; z-index: 5; background: #ffffff; text-align: center; width: 48px; min-width: 48px; font-weight: bold; }
+        .sticky-worker { position: sticky; left: 48px; z-index: 5; background: #ffffff; text-align: left; min-width: 155px; border-right: 2.5px solid #123c29 !important; }
+        thead .sticky-sl, thead .sticky-worker, tfoot .sticky-sl, tfoot .sticky-worker { background: #eef6f1; z-index: 10; }
+        tfoot tr.rem-row .sticky-sl, tfoot tr.rem-row .sticky-worker { background: #fffbeb; }
+        .date-head-cell { background: #174d35 !important; color: #ffffff !important; font-size: 13.5px; padding: 8px 10px !important; }
+        .owner-head-sub { display: block; font-size: 11.5px; font-weight: 600; color: #bbf7d0; margin-top: 2px; white-space: normal; line-height: 1.2; }
+        .ton-head-cell { background: #e4f3ea !important; color: #12442c !important; font-size: 12.5px; padding: 6px 8px !important; }
+        .amt-head-cell { background: #f5fbf7 !important; color: #146c3a !important; font-size: 13px; padding: 6px 8px !important; }
+        .sub-head-cell { background: #eef6f1 !important; color: #174d35 !important; font-size: 12px; padding: 6px 8px !important; border-bottom: 2px solid #123c29 !important; }
+        .worker-en { font-weight: bold; color: #222; display: block; line-height: 1.25; }
+        .worker-kn { font-size: 12px; color: #5f6f66; display: block; margin-top: 1px; line-height: 1.25; }
+        .cell-sess { text-align: center; color: #374151; }
+        .cell-wage { text-align: right; color: #174d35; font-weight: bold; }
         /* Already-paid date cell styling */
-        .cell-paid-bg {
-            background: #eefaf2 !important;
-            color: #6b7280 !important;
-        }
-
-        .wage-struck {
-            text-decoration: line-through;
-            color: #6b7280;
-            font-weight: normal;
-            font-size: 12px;
-            display: block;
-        }
-
-        .mini-paid-tag {
-            display: inline-block;
-            background: #d1fae5;
-            color: #065f46;
-            font-size: 10.5px;
-            font-weight: bold;
-            padding: 1px 6px;
-            border-radius: 10px;
-            margin-top: 2px;
-        }
-
-        .col-gross {
-            text-align: right;
-            font-weight: bold;
-            background: #f8fbf9;
-            color: #174d35;
-            border-left: 2.5px solid #123c29 !important;
-        }
-
-        .col-needs {
-            text-align: right;
-            font-weight: bold;
-            color: #b45309;
-            background: #fffdf5;
-        }
-
-        .col-hecchad {
-            text-align: right;
-            font-weight: bold;
-            color: #b42318;
-            background: #fef6f6;
-        }
-
-        .col-net {
-            text-align: right;
-            font-weight: bold;
-            font-size: 14.5px;
-            color: #146c3a;
-            background: #eef8f2;
-        }
-
+        .cell-paid-bg { background: #eefaf2 !important; color: #6b7280 !important; }
+        .wage-struck { text-decoration: line-through; color: #6b7280; font-weight: normal; font-size: 12px; display: block; }
+        .mini-paid-tag { display: inline-block; background: #d1fae5; color: #065f46; font-size: 10.5px; font-weight: bold; padding: 1px 6px; border-radius: 10px; margin-top: 2px; }
+        .col-gross { text-align: right; font-weight: bold; background: #f8fbf9; color: #174d35; border-left: 2.5px solid #123c29 !important; }
+        .col-needs { text-align: right; font-weight: bold; color: #b45309; background: #fffdf5; }
+        .col-hecchad { text-align: right; font-weight: bold; color: #b42318; background: #fef6f6; }
+        .col-net { text-align: right; font-weight: bold; font-size: 14.5px; color: #146c3a; background: #eef8f2; }
         /* Footer Rows */
-        .payment-table tfoot tr.total-row td {
-            background: #eef6f1;
-            color: #174d35;
-            font-weight: bold;
-            font-size: 14px;
-            border-top: 2.5px solid #123c29;
-        }
-
-        .payment-table tfoot tr.rem-row td {
-            background: #fffbeb;
-            color: #92400e;
-            font-weight: bold;
-            font-size: 14px;
-            border-top: 2px solid #123c29;
-        }
-
-        .legend-note {
-            font-size: 12px;
-            color: #5f6f66;
-            line-height: 1.45;
-        }
-
+        .payment-table tfoot tr.total-row td { background: #eef6f1; color: #174d35; font-weight: bold; font-size: 14px; border-top: 2.5px solid #123c29; }
+        .payment-table tfoot tr.rem-row td { background: #fffbeb; color: #92400e; font-weight: bold; font-size: 14px; border-top: 2.5px solid #123c29; }
+        .legend-note { font-size: 12px; color: #5f6f66; line-height: 1.45; }
         /* ================= MOBILE LAYOUT (<= 600px) ================= */
         @media (max-width: 600px) {
-            .top-header {
-                position: static;
-                padding: 10px 10px;
-            }
-
-            .header-row {
-                margin-bottom: 8px;
-            }
-
-            .top-header h1 {
-                font-size: 16.5px;
-            }
-
-            .nav-btn {
-                padding: 6px 10px;
-                font-size: 12.5px;
-            }
-
-            .range-form {
-                padding: 8px 9px;
-                gap: 6px;
-            }
-
-            .pay-date-row label {
-                font-size: 12px;
-            }
-
-            .pay-date-row input[type="date"] {
-                height: 32px;
-                font-size: 13px;
-            }
-
-            .range-field label {
-                font-size: 10.5px;
-            }
-
-            .range-field input[type="date"] {
-                height: 32px;
-                font-size: 12px;
-                padding: 0 5px;
-            }
-
-            .load-btn {
-                height: 32px;
-                padding: 0 11px;
-                font-size: 12.5px;
-            }
-
-            .container {
-                padding: 10px 8px;
-                gap: 10px;
-            }
-
-            .range-label {
-                font-size: 13px;
-            }
-
+            .top-header { position: static; padding: 10px 10px; }
+            .header-row { margin-bottom: 8px; }
+            .top-header h1 { font-size: 16.5px; }
+            .nav-btn { padding: 6px 10px; font-size: 12.5px; }
+            .range-form { padding: 8px 9px; gap: 6px; }
+            .pay-date-row label { font-size: 12px; }
+            .pay-date-row input[type="date"], .pay-date-row .dmy-wrap { height: 32px; font-size: 13px; padding: 0 8px; }
+            .range-field label { font-size: 10.5px; }
+            .range-field input[type="date"], .range-field .dmy-wrap { height: 32px; font-size: 11.5px; padding: 0 6px; gap: 3px; }
+            .load-btn { height: 32px; padding: 0 11px; font-size: 12.5px; }
+            .container { padding: 10px 8px; gap: 10px; }
+            .range-label { font-size: 13px; }
             /* Narrow sticky left columns so 1 full trip (Sess + Wage) fits clearly */
-            .payment-table th,
-            .payment-table td {
-                padding: 7px 6px;
-                font-size: 12.5px;
-            }
-
-            .sticky-sl {
-                width: 30px;
-                min-width: 30px;
-                max-width: 30px;
-                padding: 7px 3px !important;
-                font-size: 12px;
-            }
-
-            .sticky-worker {
-                left: 30px;
-                width: 112px;
-                min-width: 112px;
-                max-width: 112px;
-                white-space: normal;
-                word-break: break-word;
-                padding: 7px 6px !important;
-            }
-
-            .worker-en {
-                font-size: 12.5px;
-            }
-
-            .worker-kn {
-                font-size: 11px;
-            }
-
-            .date-head-cell {
-                font-size: 12.5px;
-                padding: 6px 6px !important;
-            }
-
-            .owner-head-sub {
-                font-size: 10.5px;
-            }
-
-            .ton-head-cell,
-            .amt-head-cell {
-                font-size: 11.5px;
-                padding: 5px 5px !important;
-            }
-
-            .sub-head-cell {
-                font-size: 11px;
-                padding: 5px 6px !important;
-            }
-
-            .cell-sess {
-                min-width: 52px;
-            }
-
-            .cell-wage {
-                min-width: 78px;
-            }
-
-            .col-net,
-            .payment-table tfoot tr.total-row td,
-            .payment-table tfoot tr.rem-row td {
-                font-size: 12.5px;
-            }
+            .payment-table th, .payment-table td { padding: 7px 6px; font-size: 12.5px; }
+            .sticky-sl { width: 30px; min-width: 30px; max-width: 30px; padding: 7px 3px !important; font-size: 12px; }
+            .sticky-worker { left: 30px; width: 112px; min-width: 112px; max-width: 112px; white-space: normal; word-break: break-word; padding: 7px 6px !important; }
+            .worker-en { font-size: 12.5px; }
+            .worker-kn { font-size: 11px; }
+            .date-head-cell { font-size: 12.5px; padding: 6px 6px !important; }
+            .owner-head-sub { font-size: 10.5px; }
+            .ton-head-cell, .amt-head-cell { font-size: 11.5px; padding: 5px 5px !important; }
+            .sub-head-cell { font-size: 11px; padding: 5px 6px !important; }
+            .cell-sess { min-width: 52px; }
+            .cell-wage { min-width: 78px; }
+            .col-net, .payment-table tfoot tr.total-row td, .payment-table tfoot tr.rem-row td { font-size: 12.5px; }
         }
-
         /* Print / PDF Export (A4 Landscape Fit-All) */
-        @page {
-            size: A4 landscape;
-            margin: 6mm;
-        }
-
+        @page { size: A4 landscape; margin: 6mm; }
         @media print {
-            .top-header,
-            .no-print {
-                display: none !important;
-            }
-
-            body {
-                background: white !important;
-                color: black !important;
-                padding: 0 !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-
-            .container {
-                padding: 0 !important;
-                gap: 6px !important;
-            }
-
-            .table-wrap {
-                border: 1.5px solid #000 !important;
-                border-radius: 0 !important;
-                overflow: visible !important;
-            }
-
-            table.payment-table {
-                width: 100% !important;
-                border-collapse: collapse !important;
-                white-space: nowrap !important;
-            }
-
-            .payment-table th,
-            .payment-table td {
-                padding: 3px 4px !important;
-                font-size: 9px !important;
-                line-height: 1.2 !important;
-            }
-
-            .date-head-cell {
-                font-size: 9px !important;
-                padding: 4px 3px !important;
-            }
-
-            .owner-head-sub {
-                font-size: 8px !important;
-            }
-
-            .ton-head-cell,
-            .amt-head-cell,
-            .sub-head-cell {
-                font-size: 8.5px !important;
-                padding: 3px 3px !important;
-            }
-
-            .sticky-sl,
-            .sticky-worker {
-                position: static !important;
-            }
-
-            .sticky-sl {
-                min-width: 24px !important;
-            }
-
-            .sticky-worker {
-                min-width: 95px !important;
-                max-width: 120px !important;
-                white-space: normal !important;
-            }
-
-            .worker-en {
-                font-size: 9px !important;
-            }
-
-            .worker-kn {
-                font-size: 8px !important;
-            }
-
-            .col-net,
-            .payment-table tfoot tr.total-row td,
-            .payment-table tfoot tr.rem-row td {
-                font-size: 9px !important;
-            }
-
-            .legend-note {
-                font-size: 8.5px !important;
-            }
+            .top-header, .no-print { display: none !important; }
+            body { background: white !important; color: black !important; padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .container { padding: 0 !important; gap: 6px !important; }
+            .table-wrap { border: 1.5px solid #000 !important; border-radius: 0 !important; overflow: visible !important; }
+            table.payment-table { width: 100% !important; border-collapse: collapse !important; white-space: nowrap !important; }
+            .payment-table th, .payment-table td { padding: 3px 4px !important; font-size: 9px !important; line-height: 1.2 !important; }
+            .date-head-cell { font-size: 9px !important; padding: 4px 3px !important; }
+            .owner-head-sub { font-size: 8px !important; }
+            .ton-head-cell, .amt-head-cell, .sub-head-cell { font-size: 8.5px !important; padding: 3px 3px !important; }
+            .sticky-sl, .sticky-worker { position: static !important; }
+            .sticky-sl { min-width: 24px !important; }
+            .sticky-worker { min-width: 95px !important; max-width: 120px !important; white-space: normal !important; }
+            .worker-en { font-size: 9px !important; }
+            .worker-kn { font-size: 8px !important; }
+            .col-net, .payment-table tfoot tr.total-row td, .payment-table tfoot tr.rem-row td { font-size: 9px !important; }
+            .legend-note { font-size: 8.5px !important; }
         }
-
         /* Dark Theme */
-        body.dark-theme {
-            background: #0d110f;
-            color: #e6efe9;
-        }
-
-        body.dark-theme .top-header {
-            background: #0b2418;
-            border-bottom: 1px solid #1c2e24;
-        }
-
-        body.dark-theme .pay-date-row input[type="date"],
-        body.dark-theme .range-field input[type="date"] {
-            background: #161c19;
-            color: #e6efe9;
-            border: 1px solid #2f3f37;
-        }
-
-        body.dark-theme .action-bar {
-            border-bottom-color: #4ade80;
-        }
-
-        body.dark-theme .hecchad-jump-btn {
-            background: #362a12;
-            color: #fde68a;
-            border-color: #855e14;
-        }
-
-        body.dark-theme .empty-state {
-            background: #161c19;
-            border-color: #26322c;
-            color: #93a69b;
-        }
-
-        body.dark-theme .empty-state h3 {
-            color: #86efac;
-        }
-
-        body.dark-theme .table-wrap {
-            background: #161c19;
-            border-color: #3f5e4d;
-        }
-
-        body.dark-theme .payment-table th,
-        body.dark-theme .payment-table td {
-            border-color: #26322c;
-        }
-
-        body.dark-theme .date-block-start,
-        body.dark-theme .col-gross {
-            border-left-color: #3f5e4d !important;
-        }
-
-        body.dark-theme .date-block-end,
-        body.dark-theme .sticky-worker {
-            border-right-color: #3f5e4d !important;
-        }
-
-        body.dark-theme .sub-head-cell {
-            border-bottom-color: #3f5e4d !important;
-        }
-
-        body.dark-theme .sticky-sl,
-        body.dark-theme .sticky-worker {
-            background: #161c19;
-        }
-
-        body.dark-theme thead .sticky-sl,
-        body.dark-theme thead .sticky-worker,
-        body.dark-theme tfoot .sticky-sl,
-        body.dark-theme tfoot .sticky-worker,
-        body.dark-theme .payment-table thead th,
-        body.dark-theme .sub-head-cell,
-        body.dark-theme .payment-table tfoot tr.total-row td {
-            background: #101613 !important;
-            color: #86efac !important;
-            border-top-color: #3f5e4d;
-        }
-
-        body.dark-theme .date-head-cell {
-            background: #0b2418 !important;
-            color: #ffffff !important;
-        }
-
-        body.dark-theme .ton-head-cell {
-            background: #153123 !important;
-            color: #86efac !important;
-        }
-
-        body.dark-theme .amt-head-cell {
-            background: #122119 !important;
-            color: #86efac !important;
-        }
-
-        body.dark-theme .worker-en {
-            color: #f0f7f3;
-        }
-
-        body.dark-theme .worker-kn,
-        body.dark-theme .legend-note {
-            color: #93a69b;
-        }
-
-        body.dark-theme .cell-sess {
-            color: #cde3d5;
-        }
-
-        body.dark-theme .cell-paid-bg {
-            background: #102419 !important;
-            color: #93a69b !important;
-        }
-
-        body.dark-theme .mini-paid-tag,
-        body.dark-theme .all-paid-badge {
-            background: #153826;
-            color: #86efac;
-            border-color: #25523b;
-        }
-
-        body.dark-theme .cell-wage,
-        body.dark-theme .col-gross,
-        body.dark-theme .col-net,
-        body.dark-theme .range-label {
-            color: #86efac;
-        }
-
-        body.dark-theme .col-gross {
-            background: #131c17;
-        }
-
-        body.dark-theme .col-needs {
-            background: #1f1a10;
-            color: #fcd34d;
-        }
-
-        body.dark-theme .col-hecchad {
-            background: #2b1414;
-            color: #fca5a5;
-        }
-
-        body.dark-theme .col-net {
-            background: #13291d;
-        }
-
-        body.dark-theme .payment-table tfoot tr.rem-row td,
-        body.dark-theme tfoot tr.rem-row .sticky-sl,
-        body.dark-theme tfoot tr.rem-row .sticky-worker {
-            background: #241c0d !important;
-            color: #fde68a !important;
-            border-top-color: #3f5e4d;
-        }
+        body.dark-theme { background: #0d110f; color: #e6efe9; }
+        body.dark-theme .top-header { background: #0b2418; border-bottom: 1px solid #1c2e24; }
+        body.dark-theme .pay-date-row input[type="date"], body.dark-theme .range-field input[type="date"], body.dark-theme .pay-date-row .dmy-wrap, body.dark-theme .range-field .dmy-wrap { background: #161c19; color: #e6efe9; border: 1px solid #2f3f37; }
+        body.dark-theme .action-bar { border-bottom-color: #4ade80; }
+        body.dark-theme .hecchad-jump-btn { background: #362a12; color: #fde68a; border-color: #855e14; }
+        body.dark-theme .empty-state { background: #161c19; border-color: #26322c; color: #93a69b; }
+        body.dark-theme .empty-state h3 { color: #86efac; }
+        body.dark-theme .table-wrap { background: #161c19; border-color: #3f5e4d; }
+        body.dark-theme .payment-table th, body.dark-theme .payment-table td { border-color: #26322c; }
+        body.dark-theme .date-block-start, body.dark-theme .col-gross { border-left-color: #3f5e4d !important; }
+        body.dark-theme .date-block-end, body.dark-theme .sticky-worker { border-right-color: #3f5e4d !important; }
+        body.dark-theme .sub-head-cell { border-bottom-color: #3f5e4d !important; }
+        body.dark-theme .sticky-sl, body.dark-theme .sticky-worker { background: #161c19; }
+        body.dark-theme thead .sticky-sl, body.dark-theme thead .sticky-worker, body.dark-theme tfoot .sticky-sl, body.dark-theme tfoot .sticky-worker, body.dark-theme .payment-table thead th, body.dark-theme .sub-head-cell, body.dark-theme .payment-table tfoot tr.total-row td { background: #101613 !important; color: #86efac !important; border-top-color: #3f5e4d; }
+        body.dark-theme .date-head-cell { background: #0b2418 !important; color: #ffffff !important; }
+        body.dark-theme .ton-head-cell { background: #153123 !important; color: #86efac !important; }
+        body.dark-theme .amt-head-cell { background: #122119 !important; color: #86efac !important; }
+        body.dark-theme .worker-en { color: #f0f7f3; }
+        body.dark-theme .worker-kn, body.dark-theme .legend-note { color: #93a69b; }
+        body.dark-theme .cell-sess { color: #cde3d5; }
+        body.dark-theme .cell-paid-bg { background: #102419 !important; color: #93a69b !important; }
+        body.dark-theme .mini-paid-tag, body.dark-theme .all-paid-badge { background: #153826; color: #86efac; border-color: #25523b; }
+        body.dark-theme .cell-wage, body.dark-theme .col-gross, body.dark-theme .col-net, body.dark-theme .range-label { color: #86efac; }
+        body.dark-theme .col-gross { background: #131c17; }
+        body.dark-theme .col-needs { background: #1f1a10; color: #fcd34d; }
+        body.dark-theme .col-hecchad { background: #2b1414; color: #fca5a5; }
+        body.dark-theme .col-net { background: #13291d; }
+        body.dark-theme .payment-table tfoot tr.rem-row td, body.dark-theme tfoot tr.rem-row .sticky-sl, body.dark-theme tfoot tr.rem-row .sticky-worker { background: #241c0d !important; color: #fde68a !important; border-top-color: #3f5e4d; }
     </style>
 </head>
 
@@ -1023,13 +325,28 @@
                             </td>
                         {% endfor %}
 
-                        <td class="col-gross">₹{{ w['gross_payment'] }}</td>
-                        <td class="col-needs">₹{{ "%g"|format(w['worker_needs']) }}</td>
+                        <td class="col-gross">
+                            ₹{{ w['gross_payment'] }}
+                            {% if w.get('has_confirmed_payment') %}
+                                <br><span class="mini-paid-tag">Settled ₹{{ w['confirmed_gross_payment'] }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="col-needs">
+                            {% if w['worker_needs'] > 0 %}-{% endif %}₹{{ "%g"|format(w['worker_needs']) }}
+                            {% if w.get('confirmed_worker_needs', 0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(w['confirmed_worker_needs']) }}</span>
+                            {% endif %}
+                        </td>
                         <td class="col-hecchad">
-                            {% if prev_h > 0 %}
+                            {% if prev_h > 0 and w.get('hecchad_applied') %}
                                 -₹{{ "%g"|format(prev_h) }}
+                            {% elif prev_h > 0 %}
+                                ₹{{ "%g"|format(prev_h) }} pending
                             {% else %}
                                 ₹0
+                            {% endif %}
+                            {% if w.get('confirmed_hecchad', 0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(w['confirmed_hecchad']) }}</span>
                             {% endif %}
                         </td>
                         <td class="col-needs">
@@ -1038,8 +355,16 @@
                             {% else %}
                                 ₹0
                             {% endif %}
+                            {% if w.get('confirmed_middle_taken', 0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(w['confirmed_middle_taken']) }}</span>
+                            {% endif %}
                         </td>
-                        <td class="col-net">₹{{ "%g"|format(w['net_payment']) }}</td>
+                        <td class="col-net">
+                            ₹{{ "%g"|format(w['net_payment']) }}
+                            {% if w.get('has_confirmed_payment') %}
+                                <br><span class="mini-paid-tag">Confirmed ₹{{ "%g"|format(w['confirmed_net_payment']) }} ✓</span>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -1052,13 +377,38 @@
                             <td class="date-block-start" style="text-align:center;">{{ d['total_sessions'] }}</td>
                             <td class="date-block-end" style="text-align:right;">₹{{ d['total_payout'] }}</td>
                         {% endfor %}
-                        <td class="date-block-start" style="text-align:right;">₹{{ grand_gross_payment }}</td>
-                        <td style="text-align:right;">₹{{ "%g"|format(grand_worker_needs) }}</td>
+                        <td class="date-block-start" style="text-align:right;">
+                            ₹{{ grand_gross_payment }}
+                            {% if grand_confirmed_gross|default(0) != 0 %}
+                                <br><span class="mini-paid-tag">Settled ₹{{ grand_confirmed_gross }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            {% if grand_worker_needs > 0 %}-{% endif %}₹{{ "%g"|format(grand_worker_needs) }}
+                            {% if grand_confirmed_worker_needs|default(0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(grand_confirmed_worker_needs) }}</span>
+                            {% endif %}
+                        </td>
                         {% set g_prev_h = (grand_prev_hecchad_applied|default(0)) or 0 %}
-                        <td style="text-align:right;">{% if g_prev_h > 0 %}-₹{{ "%g"|format(g_prev_h) }}{% else %}₹0{% endif %}</td>
+                        <td style="text-align:right;">
+                            {% if g_prev_h > 0 %}-₹{{ "%g"|format(g_prev_h) }}{% else %}₹0{% endif %}
+                            {% if grand_confirmed_hecchad|default(0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(grand_confirmed_hecchad) }}</span>
+                            {% endif %}
+                        </td>
                         {% set g_mid_t = (grand_middle_taken|default(0)) or 0 %}
-                        <td style="text-align:right;">{% if g_mid_t > 0 %}-₹{{ "%g"|format(g_mid_t) }}{% else %}₹0{% endif %}</td>
-                        <td style="text-align:right;">₹{{ "%g"|format(grand_net_payment) }}</td>
+                        <td style="text-align:right;">
+                            {% if g_mid_t > 0 %}-₹{{ "%g"|format(g_mid_t) }}{% else %}₹0{% endif %}
+                            {% if grand_confirmed_middle_taken|default(0) != 0 %}
+                                <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(grand_confirmed_middle_taken) }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            ₹{{ "%g"|format(grand_net_payment) }}
+                            {% if grand_confirmed_gross|default(0) != 0 or grand_confirmed_net|default(0) != 0 or grand_confirmed_worker_needs|default(0) != 0 or grand_confirmed_middle_taken|default(0) != 0 or grand_confirmed_hecchad|default(0) != 0 %}
+                                <br><span class="mini-paid-tag">Confirmed ₹{{ "%g"|format(grand_confirmed_net) }} ✓</span>
+                            {% endif %}
+                        </td>
                     </tr>
 
                     <tr class="rem-row">
@@ -1080,7 +430,7 @@
         </div>
 
         <div class="legend-note">
-            • Dates with multiple trips are shown separately as <strong>(T1)</strong>, <strong>(T2)</strong>, etc. Dates marked <strong>Paid ✓</strong> are already settled and excluded from the <strong>Payment (Unpaid)</strong> column. <strong>Worker Needs</strong>, <strong>Hecchad (Prev)</strong>, and <strong>Middle Taken</strong> are deducted from <strong>Total Payment</strong> and settled on confirmation.
+            • Dates with multiple trips are shown separately as <strong>(T1)</strong>, <strong>(T2)</strong>, etc. Dates marked <strong>Paid ✓</strong> are already settled and excluded from the <strong>Payment (Unpaid)</strong> column. <strong>Worker Needs</strong>, <strong>Hecchad (Prev)</strong>, and <strong>Middle Taken</strong> are deducted from <strong>Total Payment</strong> and settled on confirmation. Green <strong>Deducted</strong>, <strong>Settled</strong> and <strong>Confirmed</strong> amounts are saved payments for this exact date range and are not deducted or paid again.
         </div>
     {% endif %}
 
@@ -1096,3 +446,6 @@
 
 </body>
 </html>
+
+
+
