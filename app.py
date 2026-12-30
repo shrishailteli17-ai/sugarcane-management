@@ -1,9 +1,9 @@
-from flask import (  # type: ignore
+from flask import ( # type: ignore
     Flask, render_template, request, jsonify,
     redirect, url_for, flash, session, Response
 )
-from werkzeug.security import generate_password_hash, check_password_hash  # type: ignore
-import csv, io, math, os, secrets, sqlite3, urllib.request, urllib.parse, urllib.error, json, time
+from werkzeug.security import generate_password_hash, check_password_hash # type: ignore
+import csv, io, os, secrets, sqlite3, urllib.request, urllib.parse, urllib.error, json, time
 from functools import wraps
 from datetime import date, timedelta
 
@@ -118,45 +118,10 @@ class TursoConnectionWrapper:
     def close(self): pass
 
 
-def execute_batch(conn, statements):
-    """Run multiple SQL write statements in batched Turso pipeline calls (or loop in SQLite)."""
-    if not statements:
-        return
-    if isinstance(conn, TursoConnectionWrapper):
-        chunk_size = 50
-        for i in range(0, len(statements), chunk_size):
-            chunk = statements[i:i + chunk_size]
-            reqs = []
-            for sql, params in chunk:
-                stmt = {"sql": sql}
-                if params:
-                    stmt["args"] = [conn._encode_arg(p) for p in params]
-                reqs.append({"type": "execute", "stmt": stmt})
-            reqs.append({"type": "close"})
-            payload = json.dumps({"requests": reqs}).encode("utf-8")
-            req = urllib.request.Request(
-                conn._url,
-                data=payload,
-                headers={
-                    "Authorization": f"Bearer {conn._token}",
-                    "Content-Type": "application/json"
-                },
-                method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            for res in data.get("results", []):
-                if res.get("type") == "error":
-                    raise sqlite3.OperationalError(res["error"]["message"])
-    else:
-        for sql, params in statements:
-            conn.execute(sql, params)
-
-
 def get_db():
     if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN:
         return TursoConnectionWrapper(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
-    conn = sqlite3.connect(DATABASE, timeout=15)
+    conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -183,6 +148,12 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
+    gang_cols = [r["name"] for r in conn.execute("PRAGMA table_info(gangs)").fetchall()]
+    if "last_from_date" not in gang_cols:
+        conn.execute("ALTER TABLE gangs ADD COLUMN last_from_date TEXT NOT NULL DEFAULT ''")
+    if "last_to_date" not in gang_cols:
+        conn.execute("ALTER TABLE gangs ADD COLUMN last_to_date TEXT NOT NULL DEFAULT ''")
 
     # Migrate existing single-gang settings into gang_id = 1 if gangs is empty
     gang_count = conn.execute("SELECT COUNT(*) FROM gangs").fetchone()[0]
@@ -473,17 +444,21 @@ def init_db():
             FOREIGN KEY(worker_id) REFERENCES workers(id)
         )
     """)
-    hc_cols = [r["name"] for r in conn.execute("PRAGMA table_info(hecchad_amounts)").fetchall()]
-    if "deducted_from_date" not in hc_cols:
+    h_cols = [r["name"] for r in conn.execute("PRAGMA table_info(hecchad_amounts)").fetchall()]
+    if "is_deducted" not in h_cols:
+        conn.execute("ALTER TABLE hecchad_amounts ADD COLUMN is_deducted INTEGER NOT NULL DEFAULT 0")
+    if "deducted_date" not in h_cols:
+        conn.execute("ALTER TABLE hecchad_amounts ADD COLUMN deducted_date TEXT DEFAULT ''")
+    if "deducted_from_date" not in h_cols:
         conn.execute("ALTER TABLE hecchad_amounts ADD COLUMN deducted_from_date TEXT DEFAULT ''")
-    if "deducted_to_date" not in hc_cols:
+    if "deducted_to_date" not in h_cols:
         conn.execute("ALTER TABLE hecchad_amounts ADD COLUMN deducted_to_date TEXT DEFAULT ''")
 
     try:
         conn.execute("ALTER TABLE gangs ADD COLUMN recovery_pin_hash TEXT DEFAULT ''")
     except Exception:
+        # Column already exists
         pass
-
     conn.commit()
     conn.close()
 
@@ -526,61 +501,13 @@ def get_gang(conn, gang_id):
     return conn.execute("SELECT * FROM gangs WHERE id = ?", (gang_id,)).fetchone()
 
 
-def safe_float(value, default=0.0):
-    try:
-        if value is None or value == "":
-            return default
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def safe_int(value, default=0):
-    try:
-        if value is None or value == "":
-            return default
-        return int(float(value))
-    except (TypeError, ValueError):
-        return default
-
-
-def whole_rupees(value, default=0):
-    """Round half-up to whole rupees (no paise shown or stored for payments)."""
-    x = safe_float(value, float(default))
-    return int(math.floor(x + 0.5)) if x >= 0 else int(math.ceil(x - 0.5))
-
-
-def allocate_whole_rupees(total_whole, session_shares):
-    """Split a whole-rupee total by sessions so wages sum exactly to total."""
-    total_whole = whole_rupees(total_whole)
-    shares = [(k, max(0, safe_int(sess))) for k, sess in session_shares]
-    total_sess = sum(sess for _, sess in shares)
-    if total_sess <= 0 or total_whole == 0:
-        return {k: 0 for k, _ in shares}
-    exact = {k: total_whole * sess / total_sess for k, sess in shares}
-    wages = {k: int(math.floor(v)) for k, v in exact.items()}
-    leftover = total_whole - sum(wages.values())
-    order = sorted(
-        (k for k, sess in shares if sess > 0),
-        key=lambda k: (-(exact[k] - wages[k]), k)
-    )
-    i = 0
-    while leftover > 0 and order:
-        wages[order[i % len(order)]] += 1
-        leftover -= 1
-        i += 1
-    return wages
-
-
 def normalize_date(raw_date):
     today = date.today().isoformat()
     if not raw_date:
         return today
     try:
-        d = date.fromisoformat(str(raw_date))
-        if d.year < 2000 or d.year > 2100:
-            return today
-        return d.isoformat()
+        date.fromisoformat(str(raw_date))
+        return str(raw_date)
     except (ValueError, TypeError):
         return today
 
@@ -593,7 +520,6 @@ def format_display_date(iso_date):
 
 
 def calculate_sessions(morning, loading, afternoon):
-    morning, loading, afternoon = safe_int(morning), safe_int(loading), safe_int(afternoon)
     if loading:
         return 1 + morning + afternoon
     return 1 if (morning and afternoon) else 0
@@ -604,7 +530,7 @@ def get_settings(conn, gang_id):
         "SELECT rate_per_ton, commission FROM gangs WHERE id = ?", (gang_id,)
     ).fetchone()
     if row:
-        return safe_float(row["rate_per_ton"], 439.0), safe_float(row["commission"], 750.0)
+        return float(row["rate_per_ton"]), float(row["commission"])
     return 439.0, 750.0
 
 
@@ -624,9 +550,9 @@ def get_trip_count(conn, gang_id, work_date):
         (gang_id, work_date)
     ).fetchone()
     return max(
-        safe_int(trip_row["trip_count"], 1) if trip_row else 1,
-        safe_int(saved_att["max_trip"], 1) if saved_att else 1,
-        safe_int(saved_ton["max_trip"], 1) if saved_ton else 1,
+        trip_row["trip_count"] if trip_row else 1,
+        saved_att["max_trip"] if saved_att else 1,
+        saved_ton["max_trip"] if saved_ton else 1,
         1
     )
 
@@ -657,8 +583,8 @@ def get_pending_tonnage_trips(conn, gang_id, limit=7):
     today_str = date.today().isoformat()
     return [{
         "work_date": r["work_date"],
-        "trip_no": safe_int(r["trip_no"], 1),
-        "total_sessions": safe_int(r["total_sessions"]),
+        "trip_no": int(r["trip_no"]),
+        "total_sessions": int(r["total_sessions"]),
         "is_today": r["work_date"] == today_str
     } for r in rows]
 
@@ -669,9 +595,9 @@ def compute_date_trip_wages(conn, gang_id, work_date, trip_count):
         (gang_id, work_date)
     ).fetchall()
     ton_by_trip = {
-        safe_int(r["trip_no"], 1): {
-            "has_tonnage": safe_float(r["total_tons"]) > 0,
-            "total_amount": whole_rupees(r["total_amount"]) if safe_float(r["total_tons"]) > 0 else 0
+        int(r["trip_no"]): {
+            "has_tonnage": float(r["total_tons"]) > 0,
+            "total_amount": float(r["total_amount"]) if float(r["total_tons"]) > 0 else 0.0
         } for r in ton_rows
     }
     att_rows = conn.execute("""
@@ -687,16 +613,16 @@ def compute_date_trip_wages(conn, gang_id, work_date, trip_count):
     trip_session_totals = {t: 0 for t in range(1, trip_count + 1)}
     att_map = {}
     for r in att_rows:
-        wid, tno, sess = safe_int(r["worker_id"]), safe_int(r["trip_no"], 1), safe_int(r["sessions"])
+        wid, tno, sess = int(r["worker_id"]), int(r["trip_no"]), int(r["sessions"])
         att_map[(wid, tno)] = sess
         if tno in trip_session_totals:
             trip_session_totals[tno] += sess
 
     per_trip_info = {}
     for tno in range(1, trip_count + 1):
-        t_info = ton_by_trip.get(tno, {"has_tonnage": False, "total_amount": 0})
+        t_info = ton_by_trip.get(tno, {"has_tonnage": False, "total_amount": 0.0})
         t_sess = trip_session_totals.get(tno, 0)
-        per_sess = whole_rupees(safe_float(t_info["total_amount"]) / t_sess) if (t_info["has_tonnage"] and t_sess > 0) else 0
+        per_sess = int(t_info["total_amount"] // t_sess) if (t_info["has_tonnage"] and t_sess > 0) else 0
         per_trip_info[tno] = {
             "has_tonnage": t_info["has_tonnage"],
             "total_amount": t_info["total_amount"],
@@ -704,103 +630,23 @@ def compute_date_trip_wages(conn, gang_id, work_date, trip_count):
             "per_session": per_sess
         }
 
-    worker_ids = [int(w["id"]) for w in active_workers]
-    allocated = {}
-    for tno in range(1, trip_count + 1):
-        if per_trip_info[tno]["has_tonnage"]:
-            allocated[tno] = allocate_whole_rupees(
-                per_trip_info[tno]["total_amount"],
-                [(wid, att_map.get((wid, tno), 0)) for wid in worker_ids]
-            )
-        else:
-            allocated[tno] = {wid: 0 for wid in worker_ids}
     worker_trip_wages = {}
-    for wid in worker_ids:
+    for w in active_workers:
+        wid = int(w["id"])
         worker_trip_wages[wid] = {}
         for tno in range(1, trip_count + 1):
+            ws = att_map.get((wid, tno), 0)
+            has_t = per_trip_info[tno]["has_tonnage"]
+            ps = per_trip_info[tno]["per_session"]
             worker_trip_wages[wid][tno] = {
-                "sessions": att_map.get((wid, tno), 0),
-                "wage": allocated[tno].get(wid, 0),
-                "has_tonnage": per_trip_info[tno]["has_tonnage"]
+                "sessions": ws,
+                "wage": ws * ps if has_t else 0,
+                "has_tonnage": has_t
             }
     return per_trip_info, worker_trip_wages
 
 
-def compute_range_trip_wages(conn, gang_id, date_list, active_worker_ids):
-    """Fetch daily_trips, tonnage, and attendance for an entire date range in 3 queries
-    instead of per-day queries (prevents Turso HTTP timeouts on Render)."""
-    if not date_list:
-        return {}, {}, {}, {}, set()
-
-    from_d, to_d = date_list[0], date_list[-1]
-
-    dt_rows = conn.execute("""
-        SELECT work_date, trip_count
-        FROM daily_trips
-        WHERE gang_id = ? AND work_date >= ? AND work_date <= ?
-    """, (gang_id, from_d, to_d)).fetchall()
-    dt_map = {r["work_date"]: safe_int(r["trip_count"], 1) for r in dt_rows}
-
-    ton_rows = conn.execute("""
-        SELECT work_date, trip_no, total_tons, total_amount
-        FROM tonnage
-        WHERE gang_id = ? AND work_date >= ? AND work_date <= ?
-    """, (gang_id, from_d, to_d)).fetchall()
-
-    ton_map = {}
-    max_ton_trip = {}
-    for r in ton_rows:
-        wd = r["work_date"]
-        tno = safe_int(r["trip_no"], 1)
-        if tno > max_ton_trip.get(wd, 1):
-            max_ton_trip[wd] = tno
-        t_tons = safe_float(r["total_tons"])
-        has_ton = t_tons > 0
-        ton_map[(wd, tno)] = {
-            "has_tonnage": has_ton,
-            "total_tons": round(t_tons, 3) if has_ton else 0.0,
-            "total_amount": whole_rupees(r["total_amount"]) if has_ton else 0
-        }
-
-    att_rows = conn.execute("""
-        SELECT a.worker_id, a.work_date, a.trip_no, a.sessions, w.is_active
-        FROM attendance a
-        JOIN workers w ON w.id = a.worker_id
-        WHERE w.gang_id = ? AND a.work_date >= ? AND a.work_date <= ?
-    """, (gang_id, from_d, to_d)).fetchall()
-
-    att_map = {}
-    max_att_trip = {}
-    has_att_date = set()
-    for r in att_rows:
-        wd = r["work_date"]
-        tno = safe_int(r["trip_no"], 1)
-        if tno > max_att_trip.get(wd, 1):
-            max_att_trip[wd] = tno
-        if safe_int(r["is_active"], 0) == 1:
-            wid = safe_int(r["worker_id"])
-            att_map[(wid, wd, tno)] = safe_int(r["sessions"])
-            has_att_date.add((wid, wd))
-
-    trip_counts = {}
-    allocated_wages = {}
-    for iso_d in date_list:
-        tc = max(dt_map.get(iso_d, 1), max_att_trip.get(iso_d, 1), max_ton_trip.get(iso_d, 1), 1)
-        trip_counts[iso_d] = tc
-        for tno in range(1, tc + 1):
-            t_info = ton_map.get((iso_d, tno), {"has_tonnage": False, "total_tons": 0.0, "total_amount": 0})
-            if t_info["has_tonnage"]:
-                allocated_wages[(iso_d, tno)] = allocate_whole_rupees(
-                    t_info["total_amount"],
-                    [(wid, att_map.get((wid, iso_d, tno), 0)) for wid in active_worker_ids]
-                )
-            else:
-                allocated_wages[(iso_d, tno)] = {wid: 0 for wid in active_worker_ids}
-
-    return trip_counts, ton_map, att_map, allocated_wages, has_att_date
-
-
-def build_enriched_workers_for_date(conn, gang_id, selected_date, order_by="w.id DESC"):
+def build_enriched_workers_for_date(conn, gang_id, selected_date, order_by="w.id ASC"):
     worker_list = conn.execute(f"""
         SELECT w.*, a.attendance_id, COALESCE(a.present_sessions, 0) AS present_sessions
         FROM workers w
@@ -833,8 +679,8 @@ def build_enriched_workers_for_date(conn, gang_id, selected_date, order_by="w.id
         enriched_workers.append({
             "id": w["id"], "english_name": w["english_name"], "kannada_name": w["kannada_name"],
             "mobile": w["mobile"], "profile_pic": w["profile_pic"],
-            "attendance_id": w["attendance_id"], "present_sessions": safe_int(w["present_sessions"]),
-            "trips_data": trips_data, "total_wage": whole_rupees(total_wage), "any_tonnage": any_tonnage
+            "attendance_id": w["attendance_id"], "present_sessions": int(w["present_sessions"]),
+            "trips_data": trips_data, "total_wage": total_wage, "any_tonnage": any_tonnage
         })
     return enriched_workers, trip_count, per_trip_info
 
@@ -958,7 +804,6 @@ def logout():
     flash("Logged out successfully.", "success")
     return redirect(url_for("login"))
 
-
 @app.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
     if session.get("supervisor_logged_in") and session.get("gang_id"):
@@ -1062,7 +907,6 @@ def settings_page():
 
     conn.close()
     return render_template("settings.html", gang=gang)
-
 
 # =====================================
 # DASHBOARD
@@ -1483,7 +1327,7 @@ def worker_needs():
         LEFT JOIN worker_needs wn ON w.id = wn.worker_id
         WHERE w.gang_id = ? AND w.is_active = 1
         GROUP BY w.id
-        ORDER BY w.id DESC
+        ORDER BY remaining_amount DESC, w.id DESC
     """, (gid,)).fetchall()
     conn.close()
 
@@ -1629,7 +1473,30 @@ def remaining_amount():
         query += " GROUP BY t.id, t.work_date, t.trip_no ORDER BY t.work_date DESC, t.trip_no DESC"
 
         rows = conn.execute(query, params).fetchall()
-        conn.execute("""
+    finally:
+        conn.close()
+
+    trips, grand_total_amount, grand_total_payout = [], 0, 0
+    for r in rows:
+        raw_total = float(r["total_amount"])
+        total_amount_int = int(raw_total)
+        total_sessions = int(r["total_sessions"])
+        per_session = int(raw_total // total_sessions) if total_sessions > 0 else 0
+        workers_payout = per_session * total_sessions
+        remaining = total_amount_int - workers_payout
+        grand_total_amount += total_amount_int
+        grand_total_payout += workers_payout
+        trips.append({
+            "id": r["id"], "work_date": r["work_date"],
+            "display_date": format_display_date(r["work_date"]),
+            "trip_no": int(r["trip_no"]), "total_tons": float(r["total_tons"]),
+            "total_amount": total_amount_int, "total_sessions": total_sessions,
+            "per_session": per_session, "workers_payout": workers_payout, "remaining": remaining
+        })
+
+    conn_paid = get_db()
+    try:
+        conn_paid.execute("""
             CREATE TABLE IF NOT EXISTS remaining_paid_trips (
                 tonnage_id INTEGER PRIMARY KEY,
                 gang_id INTEGER NOT NULL,
@@ -1638,33 +1505,17 @@ def remaining_amount():
         """)
         paid_ids = {
             r["tonnage_id"]
-            for r in conn.execute(
+            for r in conn_paid.execute(
                 "SELECT tonnage_id FROM remaining_paid_trips WHERE gang_id = ?",
                 (gid,)
             ).fetchall()
         }
-        conn.commit()
+        conn_paid.commit()
     finally:
-        conn.close()
+        conn_paid.close()
 
-    trips, grand_total_amount, grand_total_payout = [], 0, 0
-    for r in rows:
-        total_amount_int = whole_rupees(r["total_amount"])
-        total_sessions = safe_int(r["total_sessions"])
-        per_session = whole_rupees(total_amount_int / total_sessions) if total_sessions > 0 else 0
-        workers_payout = total_amount_int if total_sessions > 0 else 0
-        remaining = total_amount_int - workers_payout
-        grand_total_amount += total_amount_int
-        grand_total_payout += workers_payout
-        trips.append({
-            "id": r["id"], "work_date": r["work_date"],
-            "display_date": format_display_date(r["work_date"]),
-            "trip_no": safe_int(r["trip_no"], 1), "total_tons": safe_float(r["total_tons"]),
-            "total_amount": total_amount_int, "total_sessions": total_sessions,
-            "per_session": per_session, "workers_payout": workers_payout,
-            "remaining": remaining, "is_paid": r["id"] in paid_ids
-        })
-
+    for t in trips:
+        t["is_paid"] = t["id"] in paid_ids
     grand_total_remaining = sum(t["remaining"] for t in trips if not t["is_paid"])
 
     return render_template(
@@ -1751,34 +1602,28 @@ def trip_payment():
             raw_from, raw_to = saved["last_from_date"], saved["last_to_date"]
 
     from_date_str, to_date_str, range_selected = '', '', False
-    d_from, d_to = None, None
     if raw_from and raw_to:
         try:
             d_from, d_to = date.fromisoformat(raw_from), date.fromisoformat(raw_to)
-            if d_from.year < 2000 or d_to.year < 2000 or d_from.year > 2100 or d_to.year > 2100:
-                raise ValueError("Out of range year")
             if d_from > d_to:
                 d_from, d_to = d_to, d_from
             if (d_to - d_from).days > 30:
                 d_to = d_from + timedelta(days=30)
                 flash("Date range capped at 31 days.", "error")
             from_date_str, to_date_str, range_selected = d_from.isoformat(), d_to.isoformat(), True
-            conn.execute(
-                "UPDATE gangs SET last_from_date = ?, last_to_date = ? WHERE id = ?",
-                (from_date_str, to_date_str, gid)
-            )
+            conn.execute("UPDATE gangs SET last_from_date = ?, last_to_date = ? WHERE id = ?", (from_date_str, to_date_str, gid))
             conn.commit()
         except ValueError:
             flash("Please select valid From and To dates.", "error")
+    conn.close()
 
     if not range_selected:
-        conn.close()
         return render_template(
             "trip_payment.html", payment_date=payment_date_str, from_date='', to_date='',
             range_selected=False, display_from='', display_to='', total_days=0,
             date_headers=[], workers_rows=[], grand_gross_payment=0,
-            grand_worker_needs=0, grand_middle_taken=0,
-            grand_prev_hecchad_applied=0, grand_net_payment=0,
+            grand_worker_needs=0.0, grand_middle_taken=0.0,
+            grand_prev_hecchad_applied=0.0, grand_net_payment=0.0,
             grand_remaining=0, any_unpaid=False
         )
 
@@ -1787,14 +1632,14 @@ def trip_payment():
         date_list.append(curr.isoformat())
         curr += timedelta(days=1)
 
+    conn = get_db()
     active_workers = conn.execute(
         "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
         (gid,)
     ).fetchall()
-    active_worker_ids = [int(w["id"]) for w in active_workers]
 
     paid_date_rows = conn.execute("""
-        SELECT p.worker_id, p.work_date
+        SELECT p.worker_id, p.work_date, p.wage_paid, p.paid_date
         FROM paid_work_dates p
         JOIN workers w ON w.id = p.worker_id
         WHERE w.gang_id = ? AND p.work_date >= ? AND p.work_date <= ?
@@ -1808,8 +1653,9 @@ def trip_payment():
         WHERE w.gang_id = ? AND wn.tx_date >= ? AND wn.tx_date <= ? AND wn.is_paid = 0
         GROUP BY wn.worker_id
     """, (gid, from_date_str, to_date_str)).fetchall()
-    unpaid_needs_map = {int(r["worker_id"]): whole_rupees(r["total_needs"]) for r in unpaid_needs_rows}
+    unpaid_needs_map = {int(r["worker_id"]): round(float(r["total_needs"]), 2) for r in unpaid_needs_rows}
 
+    # Unpaid Middle Taken due in this range (or carried over from an earlier week)
     middle_rows = conn.execute("""
         SELECT mt.worker_id,
                COALESCE(SUM(COALESCE(mt.amount_added, 0) - COALESCE(mt.amount_returned, 0)), 0) AS middle_bal
@@ -1824,8 +1670,9 @@ def trip_payment():
           )
         GROUP BY mt.worker_id
     """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
-    middle_taken_map = {int(r["worker_id"]): max(0, whole_rupees(r["middle_bal"])) for r in middle_rows}
+    middle_taken_map = {int(r["worker_id"]): max(0.0, round(float(r["middle_bal"]), 2)) for r in middle_rows}
 
+    # Pending Hecchad from earlier date ranges (to show & deduct in this range)
     prev_hecchad_rows = conn.execute("""
         SELECT h.worker_id, COALESCE(SUM(h.amount), 0) AS prev_hecchad
         FROM hecchad_amounts h
@@ -1837,10 +1684,11 @@ def trip_payment():
         GROUP BY h.worker_id
     """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
     prev_hecchad_map = {
-        int(r["worker_id"]): whole_rupees(r["prev_hecchad"])
+        int(r["worker_id"]): round(float(r["prev_hecchad"]), 2)
         for r in prev_hecchad_rows
     }
 
+    # Fetch trolley owner names for the selected date range
     owner_rows = conn.execute("""
         SELECT work_date, trip_no, trolley_no, owner_name
         FROM tonnage_trolleys
@@ -1850,50 +1698,54 @@ def trip_payment():
 
     owner_map = {}
     for r in owner_rows:
-        key = (r["work_date"], safe_int(r["trip_no"], 1))
-        name = (r["owner_name"] or "").strip()
+        key = (r["work_date"], int(r["trip_no"]))
+        name = r["owner_name"].strip()
         owner_map.setdefault(key, [])
         if name not in owner_map[key]:
             owner_map[key].append(name)
 
-    # Fetch entire date range in 3 bulk queries instead of per-day queries
-    trip_counts, ton_map, att_map, allocated_wages, has_att_date = compute_range_trip_wages(
-        conn, gid, date_list, active_worker_ids
-    )
-    conn.close()
-
     date_headers = []
-    worker_trip_cells = {wid: {} for wid in active_worker_ids}
+    worker_trip_cells = {int(w["id"]): {} for w in active_workers}
     for iso_d in date_list:
-        tc = trip_counts.get(iso_d, 1)
-        for tno in range(1, tc + 1):
-            t_info = ton_map.get((iso_d, tno), {"has_tonnage": False, "total_tons": 0.0, "total_amount": 0})
+        enriched, trip_count, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id ASC")
+        ton_rows = conn.execute(
+            "SELECT trip_no, total_tons, total_amount FROM tonnage WHERE gang_id = ? AND work_date = ? AND total_tons > 0",
+            (gid, iso_d)
+        ).fetchall()
+        ton_by_trip = {
+            int(r["trip_no"]): {"total_tons": round(float(r["total_tons"]), 3), "total_amount": int(float(r["total_amount"]))}
+            for r in ton_rows
+        }
+        for tno in range(1, trip_count + 1):
+            t_info = ton_by_trip.get(tno, {"total_tons": 0.0, "total_amount": 0})
             col_key = (iso_d, tno)
             trip_total_sessions, trip_total_payout = 0, 0
-            alloc_map = allocated_wages.get(col_key, {})
-            for wid in active_worker_ids:
-                sess = att_map.get((wid, iso_d, tno), 0)
-                wage = whole_rupees(alloc_map.get(wid, 0)) if t_info["has_tonnage"] else 0
+            for ew in enriched:
+                wid = int(ew["id"])
+                td = next((x for x in ew["trips_data"] if x["trip_no"] == tno), {"sessions": 0, "wage": 0, "has_tonnage": False})
+                sess = int(td["sessions"])
+                wage = int(td["wage"]) if td["has_tonnage"] else 0
                 trip_total_sessions += sess
                 trip_total_payout += wage
-                worker_trip_cells[wid][col_key] = {
-                    "sessions": sess,
-                    "wage": wage,
-                    "has_data": bool((wid, iso_d) in has_att_date or t_info["has_tonnage"]),
-                    "is_date_paid": (wid, iso_d) in paid_dates_set
-                }
-            label = f"{format_display_date(iso_d)} (T{tno})" if tc > 1 else format_display_date(iso_d)
+                if wid in worker_trip_cells:
+                    worker_trip_cells[wid][col_key] = {
+                        "sessions": sess, "wage": wage,
+                        "has_data": bool(ew["attendance_id"] or td["has_tonnage"]),
+                        "is_date_paid": (wid, iso_d) in paid_dates_set
+                    }
+            label = f"{format_display_date(iso_d)} (T{tno})" if trip_count > 1 else format_display_date(iso_d)
             date_headers.append({
                 "col_key": col_key, "iso_date": iso_d, "trip_no": tno, "display_date": label,
                 "owner_name": " / ".join(owner_map.get(col_key, [])),
                 "total_tons": t_info["total_tons"], "total_amount": t_info["total_amount"],
                 "total_sessions": trip_total_sessions, "total_payout": trip_total_payout,
-                "remaining": (whole_rupees(t_info["total_amount"]) - trip_total_payout) if safe_float(t_info["total_amount"]) > 0 else 0
+                "remaining": t_info["total_amount"] - trip_total_payout if t_info["total_amount"] > 0 else 0
             })
+    conn.close()
 
     workers_rows = []
-    grand_gross_payment, grand_worker_needs, grand_middle_taken = 0, 0, 0
-    grand_prev_hecchad_applied, grand_net_payment = 0, 0
+    grand_gross_payment, grand_worker_needs, grand_middle_taken = 0, 0.0, 0.0
+    grand_prev_hecchad_applied, grand_net_payment = 0.0, 0.0
     any_unpaid = False
     for w in active_workers:
         wid = int(w["id"])
@@ -1908,19 +1760,20 @@ def trip_payment():
                 unpaid_wage_cols += 1
             cells.append(c)
 
-        needs_amt = unpaid_needs_map.get(wid, 0)
-        middle_amt = middle_taken_map.get(wid, 0)
-        prev_hecchad_amt = prev_hecchad_map.get(wid, 0)
+        needs_amt = unpaid_needs_map.get(wid, 0.0)
+        middle_amt = middle_taken_map.get(wid, 0.0)
+        prev_hecchad_amt = prev_hecchad_map.get(wid, 0.0)
 
+        # Deduct Worker Needs, Previous Hecchad, and Middle Taken
         has_settlement = (unpaid_wage_cols > 0 or needs_amt > 0 or middle_amt > 0)
         hecchad_applied = has_settlement and prev_hecchad_amt > 0
 
         if has_settlement:
-            net_payment = whole_rupees(unpaid_gross_payment - needs_amt - prev_hecchad_amt - middle_amt)
+            net_payment = round(unpaid_gross_payment - needs_amt - prev_hecchad_amt - middle_amt, 2)
             grand_prev_hecchad_applied += prev_hecchad_amt
             any_unpaid = True
         else:
-            net_payment = 0
+            net_payment = 0.0
 
         grand_gross_payment += unpaid_gross_payment
         grand_worker_needs += needs_amt
@@ -1950,12 +1803,12 @@ def trip_payment():
         total_days=len(date_list),
         date_headers=date_headers,
         workers_rows=workers_rows,
-        grand_gross_payment=whole_rupees(grand_gross_payment),
-        grand_worker_needs=whole_rupees(grand_worker_needs),
-        grand_middle_taken=whole_rupees(grand_middle_taken),
-        grand_prev_hecchad_applied=whole_rupees(grand_prev_hecchad_applied),
-        grand_net_payment=whole_rupees(grand_net_payment),
-        grand_remaining=sum(whole_rupees(d["remaining"]) for d in date_headers),
+        grand_gross_payment=grand_gross_payment,
+        grand_worker_needs=round(grand_worker_needs, 2),
+        grand_middle_taken=round(grand_middle_taken, 2),
+        grand_prev_hecchad_applied=round(grand_prev_hecchad_applied, 2),
+        grand_net_payment=round(grand_net_payment, 2),
+        grand_remaining=sum(d["remaining"] for d in date_headers),
         any_unpaid=any_unpaid
     )
 
@@ -1973,9 +1826,6 @@ def confirm_trip_payment():
     if d_from > d_to:
         d_from, d_to = d_to, d_from
         from_date_str, to_date_str = d_from.isoformat(), d_to.isoformat()
-    if (d_to - d_from).days > 30:
-        d_to = d_from + timedelta(days=30)
-        to_date_str = d_to.isoformat()
 
     date_list, curr = [], d_from
     while curr <= d_to:
@@ -1983,13 +1833,8 @@ def confirm_trip_payment():
         curr += timedelta(days=1)
 
     conn = get_db()
-    all_active_ids = [
-        int(r["id"])
-        for r in conn.execute("SELECT id FROM workers WHERE gang_id = ? AND is_active = 1", (gid,)).fetchall()
-    ]
-
     if worker_id_raw == "all":
-        target_ids = all_active_ids
+        target_ids = [int(r["id"]) for r in conn.execute("SELECT id FROM workers WHERE gang_id = ? AND is_active = 1", (gid,)).fetchall()]
     else:
         try:
             wid_int = int(worker_id_raw)
@@ -2010,63 +1855,14 @@ def confirm_trip_payment():
     """, (gid, from_date_str, to_date_str)).fetchall()
     existing_paid_set = {(int(r["worker_id"]), r["work_date"]) for r in existing_paid_rows}
 
-    needs_rows = conn.execute("""
-        SELECT wn.worker_id, COALESCE(SUM(wn.amount), 0) AS total_needs
-        FROM worker_needs wn
-        JOIN workers w ON w.id = wn.worker_id
-        WHERE w.gang_id = ? AND wn.tx_date >= ? AND wn.tx_date <= ? AND wn.is_paid = 0
-        GROUP BY wn.worker_id
-    """, (gid, from_date_str, to_date_str)).fetchall()
-    needs_map = {int(r["worker_id"]): whole_rupees(r["total_needs"]) for r in needs_rows}
-
-    middle_rows = conn.execute("""
-        SELECT mt.worker_id,
-               COALESCE(SUM(COALESCE(mt.amount_added, 0) - COALESCE(mt.amount_returned, 0)), 0) AS total_middle,
-               COUNT(*) AS mt_count
-        FROM middle_taken mt
-        JOIN workers w ON w.id = mt.worker_id
-        WHERE w.gang_id = ?
-          AND COALESCE(mt.is_paid, 0) = 0
-          AND (
-              (COALESCE(mt.carry_after_date, '') = '' AND mt.tx_date >= ? AND mt.tx_date <= ?)
-              OR
-              (COALESCE(mt.carry_after_date, '') != '' AND mt.carry_after_date < ?)
-          )
-        GROUP BY mt.worker_id
-    """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
-    middle_map = {
-        int(r["worker_id"]): (max(0, whole_rupees(r["total_middle"])), int(r["mt_count"] or 0) > 0)
-        for r in middle_rows
-    }
-
-    prev_h_rows = conn.execute("""
-        SELECT h.worker_id, COALESCE(SUM(h.amount), 0) AS prev_hecchad
-        FROM hecchad_amounts h
-        JOIN workers w ON w.id = h.worker_id
-        WHERE w.gang_id = ?
-          AND h.is_deducted = 0
-          AND NOT (h.from_date = ? AND h.to_date = ?)
-          AND h.to_date < ?
-        GROUP BY h.worker_id
-    """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
-    prev_h_map = {int(r["worker_id"]): whole_rupees(r["prev_hecchad"]) for r in prev_h_rows}
-
-    # Fetch wages for the entire range in 3 bulk queries
-    trip_counts, ton_map, _, allocated_wages, _ = compute_range_trip_wages(
-        conn, gid, date_list, all_active_ids
-    )
-
     worker_date_wages = {wid: {} for wid in target_ids}
     for iso_d in date_list:
-        tc = trip_counts.get(iso_d, 1)
-        any_ton = any(ton_map.get((iso_d, tno), {}).get("has_tonnage", False) for tno in range(1, tc + 1))
-        if not any_ton:
-            continue
-        for wid in target_ids:
-            day_wage = sum(allocated_wages.get((iso_d, tno), {}).get(wid, 0) for tno in range(1, tc + 1))
-            worker_date_wages[wid][iso_d] = whole_rupees(day_wage)
+        enriched, _, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id ASC")
+        for ew in enriched:
+            wid = int(ew["id"])
+            if wid in worker_date_wages and ew["any_tonnage"]:
+                worker_date_wages[wid][iso_d] = int(ew["total_wage"])
 
-    write_stmts = []
     confirmed_count = 0
     for wid in target_ids:
         unpaid_dates_to_mark, newly_paid_gross = [], 0
@@ -2078,22 +1874,50 @@ def confirm_trip_payment():
                 unpaid_dates_to_mark.append((iso_d, wage_amt))
                 newly_paid_gross += wage_amt
 
-        needs_amt = needs_map.get(wid, 0)
-        middle_amt, has_unpaid_middle = middle_map.get(wid, (0, False))
+        needs_row = conn.execute("""
+            SELECT COALESCE(SUM(amount), 0) AS total_needs
+            FROM worker_needs
+            WHERE worker_id = ? AND tx_date >= ? AND tx_date <= ? AND is_paid = 0
+        """, (wid, from_date_str, to_date_str)).fetchone()
+        needs_amt = round(float(needs_row["total_needs"]), 2)
+
+        middle_row = conn.execute("""
+            SELECT COALESCE(SUM(COALESCE(amount_added, 0) - COALESCE(amount_returned, 0)), 0) AS total_middle,
+                   COUNT(*) AS mt_count
+            FROM middle_taken
+            WHERE worker_id = ?
+              AND COALESCE(is_paid, 0) = 0
+              AND (
+                  (COALESCE(carry_after_date, '') = '' AND tx_date >= ? AND tx_date <= ?)
+                  OR
+                  (COALESCE(carry_after_date, '') != '' AND carry_after_date < ?)
+              )
+        """, (wid, from_date_str, to_date_str, to_date_str)).fetchone()
+        middle_amt = max(0.0, round(float(middle_row["total_middle"]), 2))
+        has_unpaid_middle = int(middle_row["mt_count"] or 0) > 0
 
         if not unpaid_dates_to_mark and needs_amt == 0 and not has_unpaid_middle:
             continue
 
-        prev_hecchad_amt = prev_h_map.get(wid, 0)
+        prev_h_row = conn.execute("""
+            SELECT COALESCE(SUM(amount), 0) AS prev_hecchad
+            FROM hecchad_amounts
+            WHERE worker_id = ?
+              AND is_deducted = 0
+              AND NOT (from_date = ? AND to_date = ?)
+              AND to_date < ?
+        """, (wid, from_date_str, to_date_str, to_date_str)).fetchone()
+        prev_hecchad_amt = round(float(prev_h_row["prev_hecchad"]), 2)
 
         for iso_d, wage_amt in unpaid_dates_to_mark:
-            write_stmts.append((
+            conn.execute(
                 "INSERT OR IGNORE INTO paid_work_dates (worker_id, work_date, wage_paid, paid_date) VALUES (?, ?, ?, ?)",
                 (wid, iso_d, wage_amt, paid_date_str)
-            ))
+            )
 
-        net_amt = whole_rupees(newly_paid_gross - needs_amt - prev_hecchad_amt - middle_amt)
-        write_stmts.append(("""
+        # Deduct Worker Needs, Previous Hecchad, AND Middle Taken
+        net_amt = round(newly_paid_gross - needs_amt - prev_hecchad_amt - middle_amt, 2)
+        conn.execute("""
             INSERT INTO trip_payments (
                 worker_id, from_date, to_date, gross_payment, worker_needs_deducted,
                 middle_taken_deducted, hecchad_deducted, net_payment, paid_date
@@ -2106,16 +1930,15 @@ def confirm_trip_payment():
                 hecchad_deducted = hecchad_deducted + excluded.hecchad_deducted,
                 net_payment = net_payment + excluded.net_payment,
                 paid_date = excluded.paid_date
-        """, (wid, from_date_str, to_date_str, newly_paid_gross, needs_amt, middle_amt, prev_hecchad_amt, net_amt, paid_date_str)))
+        """, (wid, from_date_str, to_date_str, newly_paid_gross, needs_amt, middle_amt, prev_hecchad_amt, net_amt, paid_date_str))
 
-        if needs_amt > 0:
-            write_stmts.append(("""
-                UPDATE worker_needs SET is_paid = 1, paid_date = ?
-                WHERE worker_id = ? AND tx_date >= ? AND tx_date <= ? AND is_paid = 0
-            """, (paid_date_str, wid, from_date_str, to_date_str)))
+        conn.execute("""
+            UPDATE worker_needs SET is_paid = 1, paid_date = ?
+            WHERE worker_id = ? AND tx_date >= ? AND tx_date <= ? AND is_paid = 0
+        """, (paid_date_str, wid, from_date_str, to_date_str))
 
         if has_unpaid_middle:
-            write_stmts.append(("""
+            conn.execute("""
                 UPDATE middle_taken
                 SET is_paid = 1, paid_date = ?, paid_from_date = ?, paid_to_date = ?
                 WHERE worker_id = ?
@@ -2125,21 +1948,20 @@ def confirm_trip_payment():
                       OR
                       (COALESCE(carry_after_date, '') != '' AND carry_after_date < ?)
                   )
-            """, (paid_date_str, from_date_str, to_date_str, wid, from_date_str, to_date_str, to_date_str)))
+            """, (paid_date_str, from_date_str, to_date_str, wid, from_date_str, to_date_str, to_date_str))
 
         if prev_hecchad_amt > 0:
-            write_stmts.append(("""
+            conn.execute("""
                 UPDATE hecchad_amounts
                 SET is_deducted = 1, deducted_date = ?, deducted_from_date = ?, deducted_to_date = ?
                 WHERE worker_id = ?
                   AND is_deducted = 0
                   AND NOT (from_date = ? AND to_date = ?)
                   AND to_date < ?
-            """, (paid_date_str, from_date_str, to_date_str, wid, from_date_str, to_date_str, to_date_str)))
+            """, (paid_date_str, from_date_str, to_date_str, wid, from_date_str, to_date_str, to_date_str))
 
         confirmed_count += 1
 
-    execute_batch(conn, write_stmts)
     conn.commit()
     conn.close()
     flash(
@@ -2169,21 +1991,19 @@ def undo_trip_payment():
         flash("Worker not found.", "error")
         return redirect(url_for("trip_payment", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
 
-    execute_batch(conn, [
-        ("DELETE FROM paid_work_dates WHERE worker_id = ? AND work_date >= ? AND work_date <= ?", (worker_id, from_date_str, to_date_str)),
-        ("UPDATE worker_needs SET is_paid = 0, paid_date = '' WHERE worker_id = ? AND tx_date >= ? AND tx_date <= ? AND is_paid = 1", (worker_id, from_date_str, to_date_str)),
-        ("""
-            UPDATE middle_taken
-            SET is_paid = 0, paid_date = '', paid_from_date = '', paid_to_date = ''
-            WHERE worker_id = ? AND paid_from_date = ? AND paid_to_date = ? AND COALESCE(is_paid, 0) = 1
-        """, (worker_id, from_date_str, to_date_str)),
-        ("""
-            UPDATE hecchad_amounts
-            SET is_deducted = 0, deducted_date = '', deducted_from_date = '', deducted_to_date = ''
-            WHERE worker_id = ? AND deducted_from_date = ? AND deducted_to_date = ? AND is_deducted = 1
-        """, (worker_id, from_date_str, to_date_str)),
-        ("DELETE FROM trip_payments WHERE worker_id = ? AND from_date = ? AND to_date = ?", (worker_id, from_date_str, to_date_str)),
-    ])
+    conn.execute("DELETE FROM paid_work_dates WHERE worker_id = ? AND work_date >= ? AND work_date <= ?", (worker_id, from_date_str, to_date_str))
+    conn.execute("UPDATE worker_needs SET is_paid = 0, paid_date = '' WHERE worker_id = ? AND tx_date >= ? AND tx_date <= ? AND is_paid = 1", (worker_id, from_date_str, to_date_str))
+    conn.execute("""
+        UPDATE middle_taken
+        SET is_paid = 0, paid_date = '', paid_from_date = '', paid_to_date = ''
+        WHERE worker_id = ? AND paid_from_date = ? AND paid_to_date = ? AND COALESCE(is_paid, 0) = 1
+    """, (worker_id, from_date_str, to_date_str))
+    conn.execute("""
+        UPDATE hecchad_amounts
+        SET is_deducted = 0, deducted_date = '', deducted_from_date = '', deducted_to_date = ''
+        WHERE worker_id = ? AND deducted_from_date = ? AND deducted_to_date = ? AND is_deducted = 1
+    """, (worker_id, from_date_str, to_date_str))
+    conn.execute("DELETE FROM trip_payments WHERE worker_id = ? AND from_date = ? AND to_date = ?", (worker_id, from_date_str, to_date_str))
     conn.commit()
     conn.close()
     flash("Payment undone. Dates, Worker Needs, Middle Taken & Hecchad unlocked.", "success")
@@ -2216,8 +2036,6 @@ def hecchad():
     if raw_from and raw_to:
         try:
             d_from, d_to = date.fromisoformat(raw_from), date.fromisoformat(raw_to)
-            if d_from.year < 2000 or d_to.year < 2000 or d_from.year > 2100 or d_to.year > 2100:
-                raise ValueError("Out of range year")
             if d_from > d_to:
                 d_from, d_to = d_to, d_from
             if (d_to - d_from).days > 30:
@@ -2244,13 +2062,13 @@ def hecchad():
     """, (gid,)).fetchall()
 
     history_rows = [{
-        "id": safe_int(r["id"]),
+        "id": int(r["id"]),
         "english_name": r["english_name"],
         "kannada_name": r["kannada_name"],
         "display_from": format_display_date(r["from_date"]),
         "display_to": format_display_date(r["to_date"]),
-        "amount": whole_rupees(r["amount"]),
-        "is_deducted": safe_int(r["is_deducted"]) == 1,
+        "amount": round(float(r["amount"]), 2),
+        "is_deducted": int(r["is_deducted"]) == 1,
         "deducted_date": format_display_date(r["deducted_date"]) if r["deducted_date"] else ""
     } for r in history_db_rows]
 
@@ -2260,7 +2078,7 @@ def hecchad():
         JOIN workers w ON w.id = h.worker_id
         WHERE w.gang_id = ? AND h.is_deducted = 0
     """, (gid,)).fetchone()
-    total_pending_all = whole_rupees(pending_total_row["total_pending"] if pending_total_row else 0)
+    total_pending_all = round(float(pending_total_row["total_pending"]), 2)
 
     if not range_selected:
         conn.close()
@@ -2268,11 +2086,11 @@ def hecchad():
             "hecchad.html",
             payment_date=payment_date_str, from_date='', to_date='',
             range_selected=False, display_from='', display_to='',
-            workers_rows=[], grand_current_hecchad=0,
-            date_headers=[], gross_payment=0, worker_needs=0,
-            grand_gross_payment=0, grand_worker_needs=0,
-            grand_prev_hecchad_applied=0, grand_middle_taken=0,
-            grand_net_payment=0,
+            workers_rows=[], grand_current_hecchad=0.0,
+            date_headers=[], gross_payment=0, worker_needs=0.0,
+            grand_gross_payment=0, grand_worker_needs=0.0,
+            grand_prev_hecchad_applied=0.0, grand_middle_taken=0.0,
+            grand_net_payment=0.0,
             total_pending_all=total_pending_all, history_rows=history_rows
         )
 
@@ -2280,7 +2098,6 @@ def hecchad():
         "SELECT id, english_name, kannada_name FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
         (gid,)
     ).fetchall()
-    active_worker_ids = [int(w["id"]) for w in active_workers]
 
     date_list, curr = [], d_from
     while curr <= d_to:
@@ -2293,7 +2110,7 @@ def hecchad():
         JOIN workers w ON w.id = p.worker_id
         WHERE w.gang_id = ? AND p.work_date >= ? AND p.work_date <= ?
     """, (gid, from_date_str, to_date_str)).fetchall()
-    paid_dates_set = {(safe_int(r["worker_id"]), r["work_date"]) for r in paid_date_rows}
+    paid_dates_set = {(int(r["worker_id"]), r["work_date"]) for r in paid_date_rows}
 
     unpaid_needs_rows = conn.execute("""
         SELECT wn.worker_id, COALESCE(SUM(wn.amount), 0) AS total_needs
@@ -2302,7 +2119,7 @@ def hecchad():
         WHERE w.gang_id = ? AND wn.tx_date >= ? AND wn.tx_date <= ? AND wn.is_paid = 0
         GROUP BY wn.worker_id
     """, (gid, from_date_str, to_date_str)).fetchall()
-    unpaid_needs_map = {safe_int(r["worker_id"]): whole_rupees(r["total_needs"]) for r in unpaid_needs_rows}
+    unpaid_needs_map = {int(r["worker_id"]): round(float(r["total_needs"]), 2) for r in unpaid_needs_rows}
 
     middle_rows = conn.execute("""
         SELECT mt.worker_id,
@@ -2318,7 +2135,7 @@ def hecchad():
           )
         GROUP BY mt.worker_id
     """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
-    middle_taken_map = {safe_int(r["worker_id"]): max(0, whole_rupees(r["middle_bal"])) for r in middle_rows}
+    middle_taken_map = {int(r["worker_id"]): max(0.0, round(float(r["middle_bal"]), 2)) for r in middle_rows}
 
     prev_hecchad_rows = conn.execute("""
         SELECT h.worker_id, COALESCE(SUM(h.amount), 0) AS prev_hecchad
@@ -2330,7 +2147,7 @@ def hecchad():
           AND h.to_date < ?
         GROUP BY h.worker_id
     """, (gid, from_date_str, to_date_str, to_date_str)).fetchall()
-    prev_hecchad_map = {safe_int(r["worker_id"]): whole_rupees(r["prev_hecchad"]) for r in prev_hecchad_rows}
+    prev_hecchad_map = {int(r["worker_id"]): round(float(r["prev_hecchad"]), 2) for r in prev_hecchad_rows}
 
     curr_hecchad_rows = conn.execute("""
         SELECT h.worker_id, h.amount, h.is_deducted, h.deducted_date
@@ -2339,9 +2156,9 @@ def hecchad():
         WHERE w.gang_id = ? AND h.from_date = ? AND h.to_date = ?
     """, (gid, from_date_str, to_date_str)).fetchall()
     curr_hecchad_map = {
-        safe_int(r["worker_id"]): {
-            "amount": whole_rupees(r["amount"]),
-            "is_deducted": safe_int(r["is_deducted"]) == 1,
+        int(r["worker_id"]): {
+            "amount": round(float(r["amount"]), 2),
+            "is_deducted": int(r["is_deducted"]) == 1,
             "deducted_date": format_display_date(r["deducted_date"]) if r["deducted_date"] else ""
         } for r in curr_hecchad_rows
     }
@@ -2352,50 +2169,42 @@ def hecchad():
         JOIN workers w ON w.id = tp.worker_id
         WHERE w.gang_id = ? AND tp.from_date = ? AND tp.to_date = ?
     """, (gid, from_date_str, to_date_str)).fetchall()
-    tp_net_map = {safe_int(r["worker_id"]): whole_rupees(r["net_payment"]) for r in tp_rows}
+    tp_net_map = {int(r["worker_id"]): round(float(r["net_payment"]), 2) for r in tp_rows}
 
-    # Fetch wages for the entire range in 3 bulk queries
-    trip_counts, ton_map, _, allocated_wages, _ = compute_range_trip_wages(
-        conn, gid, date_list, active_worker_ids
-    )
+    worker_unpaid_gross = {int(w["id"]): 0 for w in active_workers}
+    worker_has_unpaid_wage = {int(w["id"]): False for w in active_workers}
+    for iso_d in date_list:
+        enriched, _, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id DESC")
+        for ew in enriched:
+            wid = int(ew["id"])
+            if wid in worker_unpaid_gross and ew["any_tonnage"] and (wid, iso_d) not in paid_dates_set:
+                if int(ew["total_wage"]) > 0:
+                    worker_unpaid_gross[wid] += int(ew["total_wage"])
+                    worker_has_unpaid_wage[wid] = True
+
     conn.close()
 
-    worker_unpaid_gross = {wid: 0 for wid in active_worker_ids}
-    worker_has_unpaid_wage = {wid: False for wid in active_worker_ids}
-    for iso_d in date_list:
-        tc = trip_counts.get(iso_d, 1)
-        any_ton_day = any(ton_map.get((iso_d, tno), {}).get("has_tonnage", False) for tno in range(1, tc + 1))
-        if not any_ton_day:
-            continue
-        for wid in active_worker_ids:
-            if (wid, iso_d) in paid_dates_set:
-                continue
-            day_wage = sum(allocated_wages.get((iso_d, tno), {}).get(wid, 0) for tno in range(1, tc + 1))
-            if day_wage > 0:
-                worker_unpaid_gross[wid] += whole_rupees(day_wage)
-                worker_has_unpaid_wage[wid] = True
-
     workers_rows = []
-    grand_current_hecchad = 0
+    grand_current_hecchad = 0.0
     grand_gross_payment = 0
-    grand_worker_needs = 0
-    grand_middle_taken = 0
-    grand_net_payment = 0
-    grand_prev_hecchad_applied = 0
+    grand_worker_needs = 0.0
+    grand_middle_taken = 0.0
+    grand_net_payment = 0.0
+    grand_prev_hecchad_applied = 0.0
     for w in active_workers:
         wid = int(w["id"])
         unpaid_gross = worker_unpaid_gross.get(wid, 0)
-        needs_amt = unpaid_needs_map.get(wid, 0)
-        middle_amt = middle_taken_map.get(wid, 0)
-        prev_hecchad_amt = prev_hecchad_map.get(wid, 0)
-        curr_h = curr_hecchad_map.get(wid, {"amount": 0, "is_deducted": False, "deducted_date": ""})
+        needs_amt = unpaid_needs_map.get(wid, 0.0)
+        middle_amt = middle_taken_map.get(wid, 0.0)
+        prev_hecchad_amt = prev_hecchad_map.get(wid, 0.0)
+        curr_h = curr_hecchad_map.get(wid, {"amount": 0.0, "is_deducted": False, "deducted_date": ""})
         has_settlement = worker_has_unpaid_wage.get(wid, False) or needs_amt > 0 or middle_amt > 0
 
         if has_settlement:
-            ref_payable = whole_rupees(unpaid_gross - needs_amt - prev_hecchad_amt - middle_amt)
+            ref_payable = round(unpaid_gross - needs_amt - prev_hecchad_amt - middle_amt, 2)
             is_confirmed_range = False
         else:
-            ref_payable = tp_net_map.get(wid, 0)
+            ref_payable = tp_net_map.get(wid, 0.0)
             is_confirmed_range = wid in tp_net_map
 
         grand_current_hecchad += curr_h["amount"]
@@ -2426,13 +2235,13 @@ def hecchad():
         payment_date=payment_date_str, from_date=from_date_str, to_date=to_date_str,
         range_selected=True, display_from=format_display_date(from_date_str),
         display_to=format_display_date(to_date_str), workers_rows=workers_rows,
-        grand_current_hecchad=whole_rupees(grand_current_hecchad),
-        date_headers=[], gross_payment=0, worker_needs=0,
-        grand_gross_payment=whole_rupees(grand_gross_payment),
-        grand_worker_needs=whole_rupees(grand_worker_needs),
-        grand_prev_hecchad_applied=whole_rupees(grand_prev_hecchad_applied),
-        grand_middle_taken=whole_rupees(grand_middle_taken),
-        grand_net_payment=whole_rupees(grand_net_payment),
+        grand_current_hecchad=round(grand_current_hecchad, 2),
+        date_headers=[], gross_payment=0, worker_needs=0.0,
+        grand_gross_payment=grand_gross_payment,
+        grand_worker_needs=round(grand_worker_needs, 2),
+        grand_prev_hecchad_applied=round(grand_prev_hecchad_applied, 2),
+        grand_middle_taken=round(grand_middle_taken, 2),
+        grand_net_payment=round(grand_net_payment, 2),
         total_pending_all=total_pending_all, history_rows=history_rows
     )
 
@@ -2454,31 +2263,20 @@ def save_hecchad():
     active_workers = conn.execute(
         "SELECT id FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC", (gid,)
     ).fetchall()
-    existing_rows = conn.execute("""
-        SELECT h.id, h.worker_id, h.is_deducted
-        FROM hecchad_amounts h
-        JOIN workers w ON w.id = h.worker_id
-        WHERE w.gang_id = ? AND h.from_date = ? AND h.to_date = ?
-    """, (gid, from_date_str, to_date_str)).fetchall()
-    existing_map = {
-        int(r["worker_id"]): (int(r["id"]), safe_int(r["is_deducted"]) == 1)
-        for r in existing_rows
-    }
 
-    write_stmts = []
     saved_count = 0
     for w in active_workers:
         wid = int(w["id"])
         raw_val = request.form.get(f"hecchad_{wid}", "").strip()
-        existing = existing_map.get(wid)
-
         if raw_val == "":
-            if existing and not existing[1]:
-                write_stmts.append(("DELETE FROM hecchad_amounts WHERE id = ?", (existing[0],)))
+            conn.execute("""
+                DELETE FROM hecchad_amounts
+                WHERE worker_id = ? AND from_date = ? AND to_date = ? AND is_deducted = 0
+            """, (wid, from_date_str, to_date_str))
             continue
 
         try:
-            amt = whole_rupees(float(raw_val))
+            amt = round(float(raw_val), 2)
         except ValueError:
             conn.close()
             flash("Please enter valid numbers for Hecchad amount.", "error")
@@ -2489,23 +2287,27 @@ def save_hecchad():
             flash("Hecchad amount cannot be negative.", "error")
             return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
 
-        if existing and existing[1]:
+        existing = conn.execute("""
+            SELECT id, is_deducted FROM hecchad_amounts
+            WHERE worker_id = ? AND from_date = ? AND to_date = ?
+        """, (wid, from_date_str, to_date_str)).fetchone()
+
+        if existing and int(existing["is_deducted"]) == 1:
             continue
 
         if amt == 0:
             if existing:
-                write_stmts.append(("DELETE FROM hecchad_amounts WHERE id = ?", (existing[0],)))
+                conn.execute("DELETE FROM hecchad_amounts WHERE id = ?", (existing["id"],))
         else:
-            write_stmts.append(("""
+            conn.execute("""
                 INSERT INTO hecchad_amounts (worker_id, from_date, to_date, tx_date, amount, is_deducted)
                 VALUES (?, ?, ?, ?, ?, 0)
                 ON CONFLICT(worker_id, from_date, to_date) DO UPDATE SET
                     tx_date = excluded.tx_date,
                     amount = excluded.amount
-            """, (wid, from_date_str, to_date_str, paid_date_str, amt)))
+            """, (wid, from_date_str, to_date_str, paid_date_str, amt))
             saved_count += 1
 
-    execute_batch(conn, write_stmts)
     conn.commit()
     conn.close()
     flash(
@@ -2534,7 +2336,7 @@ def delete_hecchad(hecchad_id):
 
     if not row:
         flash("Hecchad entry not found.", "error")
-    elif safe_int(row["is_deducted"]) == 1:
+    elif int(row["is_deducted"]) == 1:
         flash("Cannot delete a Hecchad entry that is already deducted.", "error")
     else:
         conn.execute("DELETE FROM hecchad_amounts WHERE id = ?", (hecchad_id,))
@@ -2554,7 +2356,7 @@ def delete_hecchad(hecchad_id):
 def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
     has_range = bool(from_date_str and to_date_str)
     active_workers = conn.execute(
-        "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC",
+        "SELECT id, english_name, kannada_name, mobile FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id ASC",
         (gang_id,)
     ).fetchall()
 
@@ -2567,9 +2369,9 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
 
     ton_map, total_tons, total_trip_amount = {}, 0.0, 0
     for r in ton_rows:
-        ton_map[(r["work_date"], safe_int(r["trip_no"], 1))] = whole_rupees(r["total_amount"])
-        total_tons += safe_float(r["total_tons"])
-        total_trip_amount += whole_rupees(r["total_amount"])
+        ton_map[(r["work_date"], int(r["trip_no"]))] = float(r["total_amount"])
+        total_tons += float(r["total_tons"])
+        total_trip_amount += int(float(r["total_amount"]))
 
     att_query = """
         SELECT a.worker_id, a.work_date, a.trip_no, a.sessions
@@ -2584,21 +2386,17 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
 
     trip_sessions, worker_sessions, worker_trip_att = {}, {int(w["id"]): 0 for w in active_workers}, []
     for r in att_rows:
-        wid, key, sess = safe_int(r["worker_id"]), (r["work_date"], safe_int(r["trip_no"], 1)), safe_int(r["sessions"])
+        wid, key, sess = int(r["worker_id"]), (r["work_date"], int(r["trip_no"])), int(r["sessions"])
         trip_sessions[key] = trip_sessions.get(key, 0) + sess
         if wid in worker_sessions:
             worker_sessions[wid] += sess
         worker_trip_att.append((wid, key, sess))
 
+    trip_per_session = {k: (int(amt // trip_sessions.get(k, 0)) if trip_sessions.get(k, 0) > 0 else 0) for k, amt in ton_map.items()}
     worker_payment = {int(w["id"]): 0 for w in active_workers}
-    att_by_trip = {}
     for wid, key, sess in worker_trip_att:
-        if wid in worker_payment and key in ton_map:
-            att_by_trip.setdefault(key, {})
-            att_by_trip[key][wid] = att_by_trip[key].get(wid, 0) + sess
-    for key, shares in att_by_trip.items():
-        for wid, wage in allocate_whole_rupees(ton_map[key], list(shares.items())).items():
-            worker_payment[wid] += wage
+        if wid in worker_payment and key in trip_per_session:
+            worker_payment[wid] += sess * trip_per_session[key]
 
     needs_q = "SELECT wn.worker_id, COALESCE(SUM(wn.amount), 0) AS total_needs FROM worker_needs wn JOIN workers w ON w.id = wn.worker_id WHERE w.gang_id = ?"
     needs_p = [gang_id]
@@ -2606,7 +2404,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         needs_q += " AND wn.tx_date >= ? AND wn.tx_date <= ?"
         needs_p.extend([from_date_str, to_date_str])
     needs_map = {
-        int(r["worker_id"]): whole_rupees(r["total_needs"])
+        int(r["worker_id"]): round(float(r["total_needs"]), 2)
         for r in conn.execute(needs_q + " GROUP BY wn.worker_id", needs_p).fetchall()
     }
 
@@ -2644,7 +2442,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
             WHERE w.gang_id = ?
             GROUP BY mt.worker_id
         """, (gang_id,)).fetchall()
-    mid_map = {safe_int(r["worker_id"]): max(0, whole_rupees(r["total_middle"])) for r in mid_rows}
+    mid_map = {int(r["worker_id"]): max(0.0, round(float(r["total_middle"]), 2)) for r in mid_rows}
 
     if has_range:
         hecchad_rows = conn.execute("""
@@ -2667,18 +2465,18 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
             WHERE w.gang_id = ?
             GROUP BY h.worker_id
         """, (gang_id,)).fetchall()
-    hecchad_map = {safe_int(r["worker_id"]): whole_rupees(r["total_hecchad"]) for r in hecchad_rows}
+    hecchad_map = {int(r["worker_id"]): round(float(r["total_hecchad"]), 2) for r in hecchad_rows}
 
     workers_report = []
-    grand_sessions, grand_payment, grand_needs, grand_middle, grand_hecchad, grand_net = 0, 0, 0, 0, 0, 0
+    grand_sessions, grand_payment, grand_needs, grand_middle, grand_hecchad, grand_net = 0, 0, 0.0, 0.0, 0.0, 0.0
     for w in active_workers:
         wid = int(w["id"])
         sess = worker_sessions.get(wid, 0)
         payment = worker_payment.get(wid, 0)
-        needs = needs_map.get(wid, 0)
-        middle = mid_map.get(wid, 0)
-        hecchad_amt = hecchad_map.get(wid, 0)
-        net = whole_rupees(payment - needs - middle - hecchad_amt)
+        needs = needs_map.get(wid, 0.0)
+        middle = mid_map.get(wid, 0.0)
+        hecchad_amt = hecchad_map.get(wid, 0.0)
+        net = round(payment - needs - middle - hecchad_amt, 2)
 
         grand_sessions += sess
         grand_payment += payment
@@ -2704,11 +2502,11 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         "total_tons": round(total_tons, 3),
         "total_trip_amount": total_trip_amount,
         "grand_sessions": grand_sessions,
-        "grand_payment": whole_rupees(grand_payment),
-        "grand_needs": whole_rupees(grand_needs),
-        "grand_middle": whole_rupees(grand_middle),
-        "grand_hecchad": whole_rupees(grand_hecchad),
-        "grand_net": whole_rupees(grand_net)
+        "grand_payment": grand_payment,
+        "grand_needs": round(grand_needs, 2),
+        "grand_middle": round(grand_middle, 2),
+        "grand_hecchad": round(grand_hecchad, 2),
+        "grand_net": round(grand_net, 2)
     }
 
 
@@ -2727,28 +2525,24 @@ def report():
     if raw_from and raw_to:
         try:
             d_from, d_to = date.fromisoformat(raw_from), date.fromisoformat(raw_to)
-            if d_from.year < 2000 or d_to.year < 2000 or d_from.year > 2100 or d_to.year > 2100:
-                raise ValueError("Out of range year")
             if d_from > d_to:
                 d_from, d_to = d_to, d_from
             from_date_str, to_date_str, range_selected = d_from.isoformat(), d_to.isoformat(), True
-            conn.execute(
-                "UPDATE gangs SET last_from_date = ?, last_to_date = ? WHERE id = ?",
-                (from_date_str, to_date_str, gid)
-            )
+            conn.execute("UPDATE gangs SET last_from_date = ?, last_to_date = ? WHERE id = ?", (from_date_str, to_date_str, gid))
             conn.commit()
         except ValueError:
             flash("Please select valid From and To dates.", "error")
+    conn.close()
 
     if not range_selected:
-        conn.close()
         return render_template(
             "report.html", from_date='', to_date='', range_selected=False, display_from='', display_to='',
             workers_report=[], total_trips=0, total_tons=0.0, total_trip_amount=0,
-            grand_sessions=0, grand_payment=0, grand_needs=0, grand_middle=0,
-            grand_hecchad=0, grand_net=0
+            grand_sessions=0, grand_payment=0, grand_needs=0.0, grand_middle=0.0,
+            grand_hecchad=0.0, grand_net=0.0
         )
 
+    conn = get_db()
     data = build_report_data(conn, gid, from_date_str, to_date_str)
     conn.close()
     return render_template(
@@ -2806,33 +2600,29 @@ def daily_report():
     gid = current_gang_id()
     selected_date = normalize_date(request.args.get('date'))
     conn = get_db()
-    enriched_workers, trip_count, per_trip_info = build_enriched_workers_for_date(conn, gid, selected_date, order_by="w.id DESC")
+    enriched_workers, trip_count, per_trip_info = build_enriched_workers_for_date(conn, gid, selected_date, order_by="w.id ASC")
     ton_rows = conn.execute("""
         SELECT trip_no, tons, kg, total_tons, rate_per_ton, commission, tonnage_amount, total_amount
         FROM tonnage WHERE gang_id = ? AND work_date = ? AND total_tons > 0 ORDER BY trip_no ASC
     """, (gid, selected_date)).fetchall()
     conn.close()
 
-    tonnage_entries = []
-    for r in ton_rows:
-        total_amt = whole_rupees(r["total_amount"])
-        comm = whole_rupees(r["commission"])
-        tonnage_entries.append({
-            "trip_no": safe_int(r["trip_no"], 1), "tons": safe_int(r["tons"]), "kg": safe_int(r["kg"]),
-            "total_tons": safe_float(r["total_tons"]), "rate_per_ton": whole_rupees(r["rate_per_ton"]),
-            "commission": comm, "tonnage_amount": total_amt - comm,
-            "total_amount": total_amt
-        })
+    tonnage_entries = [{
+        "trip_no": int(r["trip_no"]), "tons": int(r["tons"]), "kg": int(r["kg"]),
+        "total_tons": float(r["total_tons"]), "rate_per_ton": float(r["rate_per_ton"]),
+        "commission": float(r["commission"]), "tonnage_amount": float(r["tonnage_amount"]),
+        "total_amount": float(r["total_amount"])
+    } for r in ton_rows]
     return render_template(
         "daily_report.html", selected_date=selected_date, display_date=format_display_date(selected_date),
         workers=enriched_workers, trip_count=trip_count, per_trip_info=per_trip_info,
         tonnage_entries=tonnage_entries,
         total_tons_day=round(sum(t["total_tons"] for t in tonnage_entries), 3),
-        total_tonnage_amount_day=sum(t["tonnage_amount"] for t in tonnage_entries),
-        total_commission_day=sum(t["commission"] for t in tonnage_entries),
-        total_amount_day=sum(t["total_amount"] for t in tonnage_entries),
+        total_tonnage_amount_day=round(sum(t["tonnage_amount"] for t in tonnage_entries), 2),
+        total_commission_day=round(sum(t["commission"] for t in tonnage_entries), 2),
+        total_amount_day=round(sum(t["total_amount"] for t in tonnage_entries), 2),
         total_gang_sessions=sum(w["present_sessions"] for w in enriched_workers),
-        total_gang_payout=sum(whole_rupees(w["total_wage"]) for w in enriched_workers)
+        total_gang_payout=sum(w["total_wage"] for w in enriched_workers)
     )
 
 
@@ -2865,7 +2655,7 @@ def daily_wages():
         "daily_wages.html", workers=enriched_workers, selected_date=selected_date,
         trip_count=trip_count, per_trip_info=per_trip_info,
         total_gang_sessions=sum(w["present_sessions"] for w in enriched_workers),
-        total_gang_payout=sum(whole_rupees(w["total_wage"]) for w in enriched_workers)
+        total_gang_payout=sum(w["total_wage"] for w in enriched_workers)
     )
 
 
@@ -2879,8 +2669,8 @@ def send_sms_message(mobile, message, sms_token):
     token = sms_token.strip()
 
     if not url or not token:
-        print(f"\n--- [SMS PREPARED - NO TOKEN] TO +91{clean_mobile} ---\n{message}\n--------------------------------")
-        return False, "prepared_no_token"
+        print(f"\n--- [TEST MODE - NO TOKEN] TO +91{clean_mobile} ---\n{message}\n--------------------------------")
+        return True, "test_mode"
 
     masked_token = f"{token[:6]}...{token[-4:]}" if len(token) > 10 else "***"
     print(f"\n[TRACCAR SMS] Sending to +91{clean_mobile} | URL: {url} | Token: {masked_token}")
@@ -2931,7 +2721,7 @@ def send_daily_sms():
 
     sms_token = (gang["sms_token"] or "").strip() or (PHONE_SMS_TOKEN if gid == 1 else "")
     if not sms_token:
-        flash(f"SMS prepared for {len(selected_ids)} worker(s). Add your Traccar SMS Token in Settings to send SMS to your workers from your number.", "error")
+        flash("Add your Traccar SMS Token in Settings before sending SMS.", "error")
         return redirect(url_for("daily_wages", date=selected_date))
 
     if not any(w["any_tonnage"] for w in enriched_workers):
@@ -2962,7 +2752,6 @@ def send_daily_sms():
     else:
         flash(f"Sent to {sent_count}, failed for {failed_count}. Check Traccar app.", "error")
     return redirect(url_for("daily_wages", date=selected_date))
-
 
 # =====================================
 # ATTENDANCE & TONNAGE (SAME / DIFFERENT TROLLEY SYSTEM)
@@ -3019,20 +2808,18 @@ def set_daily_trips():
         return jsonify({'error': 'Trips must be between 1 and 10'}), 400
 
     conn = get_db()
-    execute_batch(conn, [
-        ("""
-            DELETE FROM attendance
-            WHERE work_date = ? AND trip_no > ?
-              AND worker_id IN (SELECT id FROM workers WHERE gang_id = ?)
-        """, (work_date, trip_count, gid)),
-        ("DELETE FROM tonnage WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count)),
-        ("DELETE FROM tonnage_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count)),
-        ("DELETE FROM trip_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count)),
-        ("""
-            INSERT INTO daily_trips (gang_id, work_date, trip_count) VALUES (?, ?, ?)
-            ON CONFLICT(gang_id, work_date) DO UPDATE SET trip_count = excluded.trip_count
-        """, (gid, work_date, trip_count)),
-    ])
+    conn.execute("""
+        DELETE FROM attendance
+        WHERE work_date = ? AND trip_no > ?
+          AND worker_id IN (SELECT id FROM workers WHERE gang_id = ?)
+    """, (work_date, trip_count, gid))
+    conn.execute("DELETE FROM tonnage WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count))
+    conn.execute("DELETE FROM tonnage_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count))
+    conn.execute("DELETE FROM trip_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count))
+    conn.execute("""
+        INSERT INTO daily_trips (gang_id, work_date, trip_count) VALUES (?, ?, ?)
+        ON CONFLICT(gang_id, work_date) DO UPDATE SET trip_count = excluded.trip_count
+    """, (gid, work_date, trip_count))
     conn.commit()
     conn.close()
     return jsonify({'success': True, 'trip_count': trip_count})
@@ -3188,6 +2975,7 @@ def tonnage():
     per_trip_info, _ = compute_date_trip_wages(conn, gid, selected_date, trip_count)
     pending_tonnage = get_pending_tonnage_trips(conn, gid, limit=6)
 
+    # Fetch owner name(s) from the most recent date before selected_date
     prev_owner_date = ""
     prev_owner_names = []
     prev_date_row = conn.execute("""
@@ -3212,6 +3000,7 @@ def tonnage():
                 prev_owner_names.append(name)
                 seen_prev.add(name.lower())
 
+    # Fetch recent unique owner names for typing autocomplete
     recent_owner_rows = conn.execute("""
         SELECT owner_name
         FROM tonnage_trolleys
@@ -3230,7 +3019,7 @@ def tonnage():
     conn.close()
     active = trolleys[selected_trolley]
     trip_total_tons = round(trolleys[1]["total_tons"] + (trolleys[2]["total_tons"] if is_split else 0.0), 4)
-    trip_total_amount = whole_rupees(trolleys[1]["total_amount"]) + (whole_rupees(trolleys[2]["total_amount"]) if is_split else 0)
+    trip_total_amount = round(trolleys[1]["total_amount"] + (trolleys[2]["total_amount"] if is_split else 0.0), 2)
     trip_calc = per_trip_info.get(selected_trip, {"trip_sessions": 0, "per_session": 0})
 
     return render_template(
@@ -3316,9 +3105,8 @@ def save_tonnage():
         return jsonify({'error': 'Rate must be > 0 and commission >= 0'}), 400
 
     total_tons = round(tons + (kg / 1000.0), 4)
-    commission = whole_rupees(commission)
-    tonnage_amount = whole_rupees(total_tons * rate_per_ton)
-    total_amount = (tonnage_amount + commission) if total_tons > 0 else 0
+    tonnage_amount = round(total_tons * rate_per_ton, 2)
+    total_amount = round(tonnage_amount + commission, 2) if total_tons > 0 else 0.0
 
     conn.execute("""
         INSERT INTO tonnage_trolleys (
@@ -3362,9 +3150,9 @@ def save_tonnage():
     if trip_kg_int == 1000:
         trip_tons_int += 1
         trip_kg_int = 0
-    trip_ton_amt = whole_rupees(agg["sum_ton_amt"])
-    trip_comm = whole_rupees(agg["sum_comm"])
-    trip_total_amt = whole_rupees(agg["sum_total_amt"])
+    trip_ton_amt = round(float(agg["sum_ton_amt"] or 0), 2)
+    trip_comm = round(float(agg["sum_comm"] or 0), 2)
+    trip_total_amt = round(float(agg["sum_total_amt"] or 0), 2)
 
     conn.execute("""
         INSERT INTO tonnage (
@@ -3584,12 +3372,9 @@ def permanently_delete_worker(worker_id):
         if old_pic and os.path.exists(os.path.join(UPLOAD_FOLDER, old_pic)):
             try: os.remove(os.path.join(UPLOAD_FOLDER, old_pic))
             except OSError: pass
-        stmts = [
-            (f"DELETE FROM {tbl} WHERE worker_id = ?", (worker_id,))
-            for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "worker_needs", "middle_taken", "advances", "attendance")
-        ]
-        stmts.append(("DELETE FROM workers WHERE id = ? AND gang_id = ?", (worker_id, gid)))
-        execute_batch(conn, stmts)
+        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "worker_needs", "middle_taken", "advances", "attendance"):
+            conn.execute(f"DELETE FROM {tbl} WHERE worker_id = ?", (worker_id,))
+        conn.execute("DELETE FROM workers WHERE id = ? AND gang_id = ?", (worker_id, gid))
         conn.commit()
         flash(f"Permanently deleted {worker['english_name']}.", "success")
     except Exception:
@@ -3598,7 +3383,6 @@ def permanently_delete_worker(worker_id):
     finally:
         conn.close()
     return redirect(url_for('archived_workers'))
-
 
 @app.route("/archived-workers/bulk-delete", methods=["POST"])
 @login_required
@@ -3613,6 +3397,7 @@ def bulk_permanently_delete_workers():
     conn = get_db()
     placeholders = ",".join("?" for _ in worker_ids)
 
+    # 1. Verify selected workers belong to this gang
     rows = conn.execute(
         f"SELECT id FROM workers WHERE id IN ({placeholders}) AND gang_id = ?",
         (*worker_ids, gid),
@@ -3626,21 +3411,26 @@ def bulk_permanently_delete_workers():
 
     v_placeholders = ",".join("?" for _ in valid_ids)
 
-    stmts = [
-        (f"DELETE FROM {tbl} WHERE worker_id IN ({v_placeholders})", tuple(valid_ids))
-        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "worker_needs", "middle_taken", "advances", "attendance")
-    ]
-    stmts.append((
+    # 2. Delete linked rows from any table that has a worker_id column
+    tables = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name != 'workers'"
+    ).fetchall()
+    for t in tables:
+        tname = t["name"]
+        cols = [c["name"] for c in conn.execute(f"PRAGMA table_info({tname})").fetchall()]
+        if "worker_id" in cols:
+            conn.execute(f"DELETE FROM {tname} WHERE worker_id IN ({v_placeholders})", valid_ids)
+
+    # 3. Delete the workers
+    conn.execute(
         f"DELETE FROM workers WHERE id IN ({v_placeholders}) AND gang_id = ?",
         (*valid_ids, gid),
-    ))
-    execute_batch(conn, stmts)
+    )
     conn.commit()
     conn.close()
 
     flash(f"Permanently deleted {len(valid_ids)} worker(s).", "success")
     return redirect(request.referrer or url_for("workers"))
-
 
 @app.route('/transliterate', methods=['GET', 'POST'])
 def transliterate():
@@ -3698,6 +3488,7 @@ def kannada_suggest():
     words = text.split()
     prefix_words = []
 
+    # Convert previous words first (if user typed multiple words)
     for w in words[:-1]:
         low = w.lower()
         if low in CUSTOM_KANNADA_MAP:
@@ -3708,6 +3499,7 @@ def kannada_suggest():
             except Exception:
                 prefix_words.append(w)
 
+    # Get top 3 unique Kannada suggestions for the last word
     last_word = words[-1]
     low_last = last_word.lower()
     candidates = []
@@ -3729,7 +3521,6 @@ def kannada_suggest():
     suggestions = [f"{prefix} {c}".strip() for c in candidates[:3]]
 
     return jsonify({"suggestions": suggestions})
-
 
 DATE_FORMAT_SCRIPT = """
 <script>
@@ -3803,7 +3594,6 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 """
-
 
 @app.after_request
 def inject_dmy_date_format(response):
