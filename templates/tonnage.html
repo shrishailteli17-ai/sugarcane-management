@@ -694,12 +694,12 @@
 
     <!-- Status Banner -->
     {% if trip_total_tons > 0 %}
-    <div class="trip-status-banner saved" id="tripStatusBanner">
-        ✓ Trip {{ selected_trip }} Total: {{ "%.3f"|format(trip_total_tons) }} T (₹{{ "%.2f"|format(trip_total_amount) }}) — {{ trip_sessions }} session(s)
+    <div class="trip-status-banner {{ 'waiting' if missing_trolley_tonnage else 'saved' }}" id="tripStatusBanner">
+        {{ 'Partial tonnage —' if missing_trolley_tonnage else '✓' }} Trip {{ selected_trip }} Total: {{ "%.3f"|format(trip_total_tons) }} T (₹{{ "%.2f"|format(trip_total_amount) }}) — {{ trip_total_sessions }} session(s)
     </div>
     {% elif trip_sessions > 0 %}
     <div class="trip-status-banner waiting" id="tripStatusBanner">
-        ⏳ Attendance ready ({{ trip_sessions }} sessions, Trip {{ selected_trip }}) — Enter {% if is_split %}Trolley {{ selected_trolley }} {% endif %}weight below
+        ⏳ Attendance ready ({{ trip_sessions }} sessions, Trip {{ selected_trip }}{% if split_attendance %}, Trolley {{ selected_trolley }}{% endif %}) — Enter {% if is_split %}Trolley {{ selected_trolley }} {% endif %}weight below
     </div>
     {% else %}
     <div class="trip-status-banner no-att" id="tripStatusBanner">
@@ -830,7 +830,7 @@
     <!-- Trip Session & Per-Session Rate Summary -->
     <div class="card">
         <div class="session-summary">
-            <span>Trip Sessions: <strong id="tripSessionsText">{{ trip_sessions }}</strong></span>
+            <span>{% if split_attendance %}Trolley {{ selected_trolley }}{% else %}Trip{% endif %} Sessions: <strong id="tripSessionsText">{{ trip_sessions }}</strong></span>
             <span>Per Session: <strong id="perSessionText">₹{{ per_session }}</strong></span>
         </div>
     </div>
@@ -1004,9 +1004,9 @@
 
                 const banner = document.getElementById("tripStatusBanner");
                 if (banner) {
-                    banner.className = "trip-status-banner saved";
+                    banner.className = "trip-status-banner " + (data.missing_trolley_tonnage ? "waiting" : "saved");
                     banner.textContent =
-                        `✓ Trip ${SELECTED_TRIP} Total: ${Number(data.trip_total_tons).toFixed(3)} T (₹${Number(data.trip_total_amount).toFixed(2)}) — ${data.trip_sessions} session(s)`;
+                        `${data.missing_trolley_tonnage ? "Partial tonnage —" : "✓"} Trip ${SELECTED_TRIP} Total: ${Number(data.trip_total_tons).toFixed(3)} T (₹${Number(data.trip_total_amount).toFixed(2)}) — ${data.trip_total_sessions} session(s)`;
                 }
             } else {
                 alert(data.error || "Failed to save tonnage.");

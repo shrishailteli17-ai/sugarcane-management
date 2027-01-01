@@ -247,6 +247,9 @@ def init_db():
     if "owner_mode" not in tt_cols:
         conn.execute("ALTER TABLE trip_trolleys ADD COLUMN owner_mode TEXT NOT NULL DEFAULT 'same'")
 
+    if "split_attendance" not in tt_cols:
+        conn.execute("ALTER TABLE trip_trolleys ADD COLUMN split_attendance INTEGER NOT NULL DEFAULT 0")
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS attendance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -262,6 +265,24 @@ def init_db():
             FOREIGN KEY(worker_id) REFERENCES workers(id)
         )
     """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS trolley_attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            worker_id INTEGER NOT NULL,
+            work_date TEXT NOT NULL,
+            trip_no INTEGER NOT NULL,
+            trolley_no INTEGER NOT NULL CHECK(trolley_no IN (1, 2)),
+            morning INTEGER NOT NULL DEFAULT 0,
+            loading INTEGER NOT NULL DEFAULT 0,
+            afternoon INTEGER NOT NULL DEFAULT 0,
+            sessions INTEGER NOT NULL DEFAULT 0,
+            saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(worker_id, work_date, trip_no, trolley_no),
+            FOREIGN KEY(worker_id) REFERENCES workers(id)
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS trolley_attendance_date_trip ON trolley_attendance(work_date, trip_no, trolley_no)")
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS tonnage (
@@ -511,6 +532,34 @@ def init_db():
     if "deducted_to_date" not in h_cols:
         conn.execute("ALTER TABLE hecchad_amounts ADD COLUMN deducted_to_date TEXT DEFAULT ''")
 
+    # Effective attendance/tonnage units: 0 = historically combined, 1/2 = separate.
+    conn.execute("""
+        CREATE VIEW IF NOT EXISTS attendance_units AS
+        SELECT a.id, a.worker_id, a.work_date, a.trip_no, 0 AS trolley_no,
+               a.morning, a.loading, a.afternoon, a.sessions
+        FROM attendance a JOIN workers w ON w.id = a.worker_id
+        LEFT JOIN trip_trolleys m ON m.gang_id = w.gang_id AND m.work_date = a.work_date AND m.trip_no = a.trip_no
+        WHERE COALESCE(m.split_attendance, 0) = 0
+        UNION ALL
+        SELECT a.id, a.worker_id, a.work_date, a.trip_no, a.trolley_no,
+               a.morning, a.loading, a.afternoon, a.sessions
+        FROM trolley_attendance a JOIN workers w ON w.id = a.worker_id
+        JOIN trip_trolleys m ON m.gang_id = w.gang_id AND m.work_date = a.work_date AND m.trip_no = a.trip_no
+        WHERE m.split_attendance = 1
+    """)
+    conn.execute("""
+        CREATE VIEW IF NOT EXISTS tonnage_units AS
+        SELECT t.gang_id, t.work_date, t.trip_no, 0 AS trolley_no, t.total_tons, t.total_amount
+        FROM tonnage t LEFT JOIN trip_trolleys m
+          ON m.gang_id = t.gang_id AND m.work_date = t.work_date AND m.trip_no = t.trip_no
+        WHERE COALESCE(m.split_attendance, 0) = 0
+        UNION ALL
+        SELECT t.gang_id, t.work_date, t.trip_no, t.trolley_no, t.total_tons, t.total_amount
+        FROM tonnage_trolleys t JOIN trip_trolleys m
+          ON m.gang_id = t.gang_id AND m.work_date = t.work_date AND m.trip_no = t.trip_no
+        WHERE m.split_attendance = 1
+    """)
+
     try:
         conn.execute("ALTER TABLE gangs ADD COLUMN recovery_pin_hash TEXT DEFAULT ''")
     except Exception:
@@ -598,7 +647,7 @@ def get_trip_count(conn, gang_id, work_date):
     ).fetchone()
     saved_att = conn.execute("""
         SELECT COALESCE(MAX(a.trip_no), 1) AS max_trip
-        FROM attendance a
+        FROM attendance_units a
         JOIN workers w ON w.id = a.worker_id
         WHERE w.gang_id = ? AND a.work_date = ?
     """, (gang_id, work_date)).fetchone()
@@ -622,18 +671,24 @@ def get_trolley_mode(conn, gang_id, work_date, trip_no=1):
     return row["owner_mode"] if (row and row["owner_mode"] == "different") else "same"
 
 
+def has_split_attendance(conn, gang_id, work_date, trip_no):
+    row = conn.execute("SELECT split_attendance FROM trip_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no = ?", (gang_id, work_date, trip_no)).fetchone()
+    return bool(row and row["split_attendance"])
+
+
 def get_pending_tonnage_trips(conn, gang_id, limit=7):
     rows = conn.execute("""
         SELECT a.work_date, a.trip_no, SUM(a.sessions) AS total_sessions
-        FROM attendance a
+        FROM attendance_units a
         JOIN workers w ON w.id = a.worker_id
-        LEFT JOIN tonnage t
+        LEFT JOIN tonnage_units t
             ON t.gang_id = w.gang_id
             AND t.work_date = a.work_date
             AND t.trip_no = a.trip_no
-        WHERE w.gang_id = ? AND w.is_active = 1
+            AND t.trolley_no = a.trolley_no
+        WHERE w.gang_id = ? AND w.is_active = 1 AND COALESCE(t.total_tons, 0) <= 0
         GROUP BY a.work_date, a.trip_no
-        HAVING SUM(a.sessions) > 0 AND COALESCE(MAX(t.total_tons), 0) <= 0
+        HAVING SUM(a.sessions) > 0
         ORDER BY a.work_date DESC, a.trip_no ASC
         LIMIT ?
     """, (gang_id, limit)).fetchall()
@@ -648,57 +703,52 @@ def get_pending_tonnage_trips(conn, gang_id, limit=7):
 
 def compute_date_trip_wages(conn, gang_id, work_date, trip_count):
     ton_rows = conn.execute(
-        "SELECT trip_no, total_tons, total_amount FROM tonnage WHERE gang_id = ? AND work_date = ?",
+        "SELECT trip_no, trolley_no, total_tons, total_amount FROM tonnage_units WHERE gang_id = ? AND work_date = ?",
         (gang_id, work_date)
     ).fetchall()
-    ton_by_trip = {
-        int(r["trip_no"]): {
-            "has_tonnage": float(r["total_tons"]) > 0,
-            "total_amount": float(r["total_amount"]) if float(r["total_tons"]) > 0 else 0.0
-        } for r in ton_rows
-    }
+    ton_by_unit = {(int(r["trip_no"]), int(r["trolley_no"])): r for r in ton_rows}
+    modes = conn.execute("SELECT trip_no FROM trip_trolleys WHERE gang_id = ? AND work_date = ? AND split_attendance = 1", (gang_id, work_date)).fetchall()
+    split_trips = {int(r["trip_no"]) for r in modes}
     att_rows = conn.execute("""
-        SELECT a.worker_id, a.trip_no, a.sessions
-        FROM attendance a
-        JOIN workers w ON w.id = a.worker_id
+        SELECT a.worker_id, a.trip_no, a.trolley_no, a.sessions
+        FROM attendance_units a JOIN workers w ON w.id = a.worker_id
         WHERE w.gang_id = ? AND a.work_date = ? AND w.is_active = 1
     """, (gang_id, work_date)).fetchall()
-    active_workers = conn.execute(
-        "SELECT id FROM workers WHERE gang_id = ? AND is_active = 1", (gang_id,)
-    ).fetchall()
-
-    trip_session_totals = {t: 0 for t in range(1, trip_count + 1)}
-    att_map = {}
+    active_workers = conn.execute("SELECT id FROM workers WHERE gang_id = ? AND is_active = 1", (gang_id,)).fetchall()
+    totals, att_map = {}, {}
     for r in att_rows:
-        wid, tno, sess = int(r["worker_id"]), int(r["trip_no"]), int(r["sessions"])
-        att_map[(wid, tno)] = sess
-        if tno in trip_session_totals:
-            trip_session_totals[tno] += sess
-
-    per_trip_info = {}
+        wid, tno, trolley, sess = int(r["worker_id"]), int(r["trip_no"]), int(r["trolley_no"]), int(r["sessions"])
+        att_map[(wid, tno, trolley)] = sess
+        totals[(tno, trolley)] = totals.get((tno, trolley), 0) + sess
+    per_trip_info, worker_trip_wages = {}, {int(w["id"]): {} for w in active_workers}
     for tno in range(1, trip_count + 1):
-        t_info = ton_by_trip.get(tno, {"has_tonnage": False, "total_amount": 0.0})
-        t_sess = trip_session_totals.get(tno, 0)
-        per_sess = int(t_info["total_amount"] // t_sess) if (t_info["has_tonnage"] and t_sess > 0) else 0
-        per_trip_info[tno] = {
-            "has_tonnage": t_info["has_tonnage"],
-            "total_amount": t_info["total_amount"],
-            "trip_sessions": t_sess,
-            "per_session": per_sess
-        }
-
-    worker_trip_wages = {}
-    for w in active_workers:
-        wid = int(w["id"])
-        worker_trip_wages[wid] = {}
-        for tno in range(1, trip_count + 1):
-            ws = att_map.get((wid, tno), 0)
-            has_t = per_trip_info[tno]["has_tonnage"]
-            ps = per_trip_info[tno]["per_session"]
+        units = {}
+        for trolley in ((1, 2) if tno in split_trips else (0,)):
+            key = (tno, trolley)
+            ton = ton_by_unit.get(key)
+            tons = float(ton["total_tons"]) if ton else 0.0
+            amount = float(ton["total_amount"]) if tons > 0 else 0.0
+            sessions = totals.get(key, 0)
+            units[trolley] = {"has_tonnage": tons > 0, "total_tons": tons, "total_amount": amount,
+                              "trip_sessions": sessions, "per_session": int(amount // sessions) if tons > 0 and sessions else 0}
+        total_sessions = sum(u["trip_sessions"] for u in units.values())
+        total_amount = sum(u["total_amount"] for u in units.values())
+        per_trip_info[tno] = {"has_tonnage": any(u["has_tonnage"] for u in units.values()),
+                              "total_amount": total_amount, "trip_sessions": total_sessions,
+                              "per_session": int(total_amount // total_sessions) if total_sessions else 0,
+                              "units": units}
+        for wid in worker_trip_wages:
+            worker_units = {}
+            for trolley, u in units.items():
+                key = (wid, tno, trolley)
+                sess = att_map.get(key, 0)
+                worker_units[trolley] = {"sessions": sess, "wage": sess * u["per_session"],
+                                         "has_tonnage": u["has_tonnage"], "has_data": key in att_map or u["has_tonnage"]}
             worker_trip_wages[wid][tno] = {
-                "sessions": ws,
-                "wage": ws * ps if has_t else 0,
-                "has_tonnage": has_t
+                "sessions": sum(u["sessions"] for u in worker_units.values()),
+                "wage": sum(u["wage"] for u in worker_units.values()),
+                "has_tonnage": per_trip_info[tno]["has_tonnage"],
+                "units": worker_units
             }
     return per_trip_info, worker_trip_wages
 
@@ -709,7 +759,7 @@ def build_enriched_workers_for_date(conn, gang_id, selected_date, order_by="w.id
         FROM workers w
         LEFT JOIN (
             SELECT worker_id, COUNT(id) AS attendance_id, SUM(sessions) AS present_sessions
-            FROM attendance
+            FROM attendance_units
             WHERE work_date = ?
             GROUP BY worker_id
         ) a ON w.id = a.worker_id
@@ -731,7 +781,7 @@ def build_enriched_workers_for_date(conn, gang_id, selected_date, order_by="w.id
             total_wage += td["wage"]
             trips_data.append({
                 "trip_no": tno, "sessions": td["sessions"],
-                "wage": td["wage"], "has_tonnage": td["has_tonnage"]
+                "wage": td["wage"], "has_tonnage": td["has_tonnage"], "units": td.get("units", {})
             })
         enriched_workers.append({
             "id": w["id"], "english_name": w["english_name"], "kannada_name": w["kannada_name"],
@@ -1516,18 +1566,31 @@ def remaining_amount():
     conn = get_db()
     try:
         query = """
+            WITH session_counts AS (
+                SELECT w.gang_id, a.work_date, a.trip_no, a.trolley_no, SUM(a.sessions) AS sessions
+                FROM attendance_units a JOIN workers w ON w.id = a.worker_id
+                WHERE w.is_active = 1
+                GROUP BY w.gang_id, a.work_date, a.trip_no, a.trolley_no
+            ), unit_totals AS (
+                SELECT t.gang_id, t.work_date, t.trip_no,
+                       SUM(COALESCE(a.sessions, 0)) AS total_sessions,
+                       SUM(CASE WHEN t.total_tons > 0 AND COALESCE(a.sessions, 0) > 0
+                           THEN CAST(t.total_amount / a.sessions AS INTEGER) * a.sessions ELSE 0 END) AS payout
+                FROM tonnage_units t LEFT JOIN session_counts a
+                  ON a.gang_id=t.gang_id AND a.work_date=t.work_date AND a.trip_no=t.trip_no AND a.trolley_no=t.trolley_no
+                GROUP BY t.gang_id, t.work_date, t.trip_no
+            )
             SELECT t.id, t.work_date, t.trip_no, t.total_tons, t.total_amount,
-                   COALESCE(SUM(CASE WHEN w.is_active = 1 AND w.gang_id = t.gang_id THEN a.sessions ELSE 0 END), 0) AS total_sessions
-            FROM tonnage t
-            LEFT JOIN attendance a ON a.work_date = t.work_date AND a.trip_no = t.trip_no
-            LEFT JOIN workers w ON w.id = a.worker_id
+                   COALESCE(u.total_sessions, 0) AS total_sessions, COALESCE(u.payout, 0) AS payout
+            FROM tonnage t LEFT JOIN unit_totals u
+              ON u.gang_id=t.gang_id AND u.work_date=t.work_date AND u.trip_no=t.trip_no
             WHERE t.gang_id = ? AND t.total_tons > 0 AND COALESCE(t.remaining_deleted, 0) = 0
         """
         params = [gid]
         if selected_date:
             query += " AND t.work_date = ?"
             params.append(selected_date)
-        query += " GROUP BY t.id, t.work_date, t.trip_no ORDER BY t.work_date DESC, t.trip_no DESC"
+        query += " ORDER BY t.work_date DESC, t.trip_no DESC"
 
         rows = conn.execute(query, params).fetchall()
     finally:
@@ -1539,7 +1602,7 @@ def remaining_amount():
         total_amount_int = int(raw_total)
         total_sessions = int(r["total_sessions"])
         per_session = int(raw_total // total_sessions) if total_sessions > 0 else 0
-        workers_payout = per_session * total_sessions
+        workers_payout = int(r["payout"])
         remaining = total_amount_int - workers_payout
         grand_total_amount += total_amount_int
         grand_total_payout += workers_payout
@@ -1779,9 +1842,11 @@ def trip_payment():
     """, (gid, from_date_str, to_date_str)).fetchall()
 
     owner_map = {}
+    individual_owners = {}
     for r in owner_rows:
         key = (r["work_date"], int(r["trip_no"]))
         name = r["owner_name"].strip()
+        individual_owners[(r["work_date"], int(r["trip_no"]), int(r["trolley_no"]))] = name
         owner_map.setdefault(key, [])
         if name not in owner_map[key]:
             owner_map[key].append(name)
@@ -1789,40 +1854,36 @@ def trip_payment():
     date_headers = []
     worker_trip_cells = {int(w["id"]): {} for w in active_workers}
     for iso_d in date_list:
-        enriched, trip_count, _ = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id ASC")
-        ton_rows = conn.execute(
-            "SELECT trip_no, total_tons, total_amount FROM tonnage WHERE gang_id = ? AND work_date = ? AND total_tons > 0",
-            (gid, iso_d)
-        ).fetchall()
-        ton_by_trip = {
-            int(r["trip_no"]): {"total_tons": round(float(r["total_tons"]), 3), "total_amount": int(float(r["total_amount"]))}
-            for r in ton_rows
-        }
+        enriched, trip_count, per_trip = build_enriched_workers_for_date(conn, gid, iso_d, order_by="w.id ASC")
         for tno in range(1, trip_count + 1):
-            t_info = ton_by_trip.get(tno, {"total_tons": 0.0, "total_amount": 0})
-            col_key = (iso_d, tno)
-            trip_total_sessions, trip_total_payout = 0, 0
-            for ew in enriched:
-                wid = int(ew["id"])
-                td = next((x for x in ew["trips_data"] if x["trip_no"] == tno), {"sessions": 0, "wage": 0, "has_tonnage": False})
-                sess = int(td["sessions"])
-                wage = int(td["wage"]) if td["has_tonnage"] else 0
-                trip_total_sessions += sess
-                trip_total_payout += wage
-                if wid in worker_trip_cells:
-                    worker_trip_cells[wid][col_key] = {
-                        "sessions": sess, "wage": wage,
-                        "has_data": bool(ew["attendance_id"] or td["has_tonnage"]),
-                        "is_date_paid": (wid, iso_d) in paid_dates_set
-                    }
-            label = f"{format_display_date(iso_d)} (T{tno})" if trip_count > 1 else format_display_date(iso_d)
-            date_headers.append({
-                "col_key": col_key, "iso_date": iso_d, "trip_no": tno, "display_date": label,
-                "owner_name": " / ".join(owner_map.get(col_key, [])),
-                "total_tons": t_info["total_tons"], "total_amount": t_info["total_amount"],
-                "total_sessions": trip_total_sessions, "total_payout": trip_total_payout,
-                "remaining": t_info["total_amount"] - trip_total_payout if t_info["total_amount"] > 0 else 0
-            })
+            for trolley, info in per_trip[tno]["units"].items():
+                col_key = (iso_d, tno, trolley)
+                trip_total_sessions, trip_total_payout = 0, 0
+                for ew in enriched:
+                    wid = int(ew["id"])
+                    td = next(x for x in ew["trips_data"] if x["trip_no"] == tno)["units"].get(trolley, {})
+                    sess, wage = int(td.get("sessions", 0)), int(td.get("wage", 0))
+                    trip_total_sessions += sess
+                    trip_total_payout += wage
+                    if wid in worker_trip_cells:
+                        worker_trip_cells[wid][col_key] = {
+                            "sessions": sess, "wage": wage,
+                            "has_data": bool(td.get("has_data")),
+                            "is_date_paid": (wid, iso_d) in paid_dates_set
+                        }
+                label = format_display_date(iso_d)
+                if trip_count > 1 or trolley:
+                    label += f" (Trip {tno})"
+                if trolley:
+                    label += f" Trolley {trolley}"
+                owner = individual_owners.get(col_key, "") if trolley else " / ".join(owner_map.get((iso_d, tno), []))
+                amount = int(info["total_amount"])
+                date_headers.append({
+                    "col_key": col_key, "iso_date": iso_d, "trip_no": tno, "trolley_no": trolley, "display_date": label,
+                    "owner_name": owner, "total_tons": round(info["total_tons"], 3), "total_amount": amount,
+                    "total_sessions": trip_total_sessions, "total_payout": trip_total_payout,
+                    "remaining": amount - trip_total_payout if amount > 0 else 0
+                })
     conn.close()
 
     workers_rows = []
@@ -1957,6 +2018,20 @@ def confirm_trip_payment():
         WHERE w.gang_id = ? AND p.work_date >= ? AND p.work_date <= ?
     """, (gid, from_date_str, to_date_str)).fetchall()
     existing_paid_set = {(int(r["worker_id"]), r["work_date"]) for r in existing_paid_rows}
+
+    missing = conn.execute("""
+        SELECT a.worker_id, a.work_date, a.trip_no, a.trolley_no
+        FROM attendance_units a JOIN workers w ON w.id = a.worker_id
+        LEFT JOIN tonnage_units t ON t.gang_id = w.gang_id AND t.work_date = a.work_date
+          AND t.trip_no = a.trip_no AND t.trolley_no = a.trolley_no
+        WHERE w.gang_id = ? AND a.work_date BETWEEN ? AND ? AND a.trolley_no > 0
+          AND a.sessions > 0 AND COALESCE(t.total_tons, 0) <= 0
+    """, (gid, from_date_str, to_date_str)).fetchall()
+    for r in missing:
+        if int(r["worker_id"]) in target_ids and (int(r["worker_id"]), r["work_date"]) not in existing_paid_set:
+            conn.close()
+            flash(f"Enter tonnage for {r['work_date']} Trip {r['trip_no']} Trolley {r['trolley_no']} before confirming payment.", "error")
+            return redirect(url_for("trip_payment", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
 
     worker_date_wages = {wid: {} for wid in target_ids}
     for iso_d in date_list:
@@ -2529,7 +2604,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         (gang_id,)
     ).fetchall()
 
-    ton_query = "SELECT work_date, trip_no, total_tons, total_amount FROM tonnage WHERE gang_id = ? AND total_tons > 0"
+    ton_query = "SELECT work_date, trip_no, trolley_no, total_tons, total_amount FROM tonnage_units WHERE gang_id = ? AND total_tons > 0"
     ton_params = [gang_id]
     if has_range:
         ton_query += " AND work_date >= ? AND work_date <= ?"
@@ -2538,13 +2613,13 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
 
     ton_map, total_tons, total_trip_amount = {}, 0.0, 0
     for r in ton_rows:
-        ton_map[(r["work_date"], int(r["trip_no"]))] = float(r["total_amount"])
+        ton_map[(r["work_date"], int(r["trip_no"]), int(r["trolley_no"]))] = float(r["total_amount"])
         total_tons += float(r["total_tons"])
         total_trip_amount += int(float(r["total_amount"]))
 
     att_query = """
-        SELECT a.worker_id, a.work_date, a.trip_no, a.sessions
-        FROM attendance a JOIN workers w ON w.id = a.worker_id
+        SELECT a.worker_id, a.work_date, a.trip_no, a.trolley_no, a.sessions
+        FROM attendance_units a JOIN workers w ON w.id = a.worker_id
         WHERE w.gang_id = ? AND w.is_active = 1 AND a.sessions > 0
     """
     att_params = [gang_id]
@@ -2555,7 +2630,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
 
     trip_sessions, worker_sessions, worker_trip_att = {}, {int(w["id"]): 0 for w in active_workers}, []
     for r in att_rows:
-        wid, key, sess = int(r["worker_id"]), (r["work_date"], int(r["trip_no"])), int(r["sessions"])
+        wid, key, sess = int(r["worker_id"]), (r["work_date"], int(r["trip_no"]), int(r["trolley_no"])), int(r["sessions"])
         trip_sessions[key] = trip_sessions.get(key, 0) + sess
         if wid in worker_sessions:
             worker_sessions[wid] += sess
@@ -2690,7 +2765,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         })
     return {
         "workers_report": workers_report,
-        "total_trips": len(ton_rows),
+        "total_trips": len({(r["work_date"], r["trip_no"]) for r in ton_rows}),
         "total_tons": round(total_tons, 3),
         "total_trip_amount": total_trip_amount,
         "grand_sessions": grand_sessions,
@@ -2964,17 +3039,25 @@ def attendance():
     if selected_trip < 1 or selected_trip > trip_count:
         selected_trip = 1
 
+    trolley_mode = get_trolley_mode(conn, gid, selected_date, selected_trip)
+    split = has_split_attendance(conn, gid, selected_date, selected_trip)
+    try:
+        selected_trolley = int(request.args.get('trolley', 1)) if split else 0
+    except (ValueError, TypeError):
+        selected_trolley = 1 if split else 0
+    if split and selected_trolley not in (1, 2):
+        selected_trolley = 1
+
     worker_list = conn.execute("""
         SELECT w.id, w.english_name, w.kannada_name, w.mobile,
                a.id AS attendance_id, COALESCE(a.morning, 0) AS morning,
                COALESCE(a.loading, 0) AS loading, COALESCE(a.afternoon, 0) AS afternoon,
                COALESCE(a.sessions, 0) AS sessions
         FROM workers w
-        LEFT JOIN attendance a ON w.id = a.worker_id AND a.work_date = ? AND a.trip_no = ?
+        LEFT JOIN attendance_units a ON w.id = a.worker_id AND a.work_date = ? AND a.trip_no = ? AND a.trolley_no = ?
         WHERE w.gang_id = ? AND w.is_active = 1
         ORDER BY w.id DESC
-    """, (selected_date, selected_trip, gid)).fetchall()
-    trolley_mode = get_trolley_mode(conn, gid, selected_date, selected_trip)
+    """, (selected_date, selected_trip, selected_trolley, gid)).fetchall()
     conn.close()
     return render_template(
         "attendance.html",
@@ -2982,7 +3065,7 @@ def attendance():
         selected_date=selected_date,
         trip_count=trip_count,
         selected_trip=selected_trip,
-        trolley_mode=trolley_mode
+        trolley_mode=trolley_mode, split_attendance=split, selected_trolley=selected_trolley
     )
 
 
@@ -3001,10 +3084,21 @@ def set_daily_trips():
         return jsonify({'error': 'Trips must be between 1 and 10'}), 400
 
     conn = get_db()
+    removing_split = conn.execute("SELECT 1 FROM trip_trolleys WHERE gang_id=? AND work_date=? AND trip_no>? AND split_attendance=1 LIMIT 1", (gid,work_date,trip_count)).fetchone()
+    if removing_split and conn.execute("""
+        SELECT 1 FROM paid_work_dates p JOIN workers w ON w.id=p.worker_id
+        WHERE w.gang_id=? AND p.work_date=? LIMIT 1
+    """, (gid,work_date)).fetchone():
+        conn.close()
+        return jsonify({'error': 'Undo confirmed payments before removing separate trolley trips.'}), 409
     conn.execute("""
         DELETE FROM attendance
         WHERE work_date = ? AND trip_no > ?
           AND worker_id IN (SELECT id FROM workers WHERE gang_id = ?)
+    """, (work_date, trip_count, gid))
+    conn.execute("""
+        DELETE FROM trolley_attendance WHERE work_date = ? AND trip_no > ?
+        AND worker_id IN (SELECT id FROM workers WHERE gang_id = ?)
     """, (work_date, trip_count, gid))
     conn.execute("DELETE FROM tonnage WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count))
     conn.execute("DELETE FROM tonnage_trolleys WHERE gang_id = ? AND work_date = ? AND trip_no > ?", (gid, work_date, trip_count))
@@ -3035,12 +3129,52 @@ def set_trolley_mode():
         return jsonify({'error': 'Invalid trip or trolley mode'}), 400
 
     conn = get_db()
+    if trip_no > get_trip_count(conn, gid, work_date):
+        conn.close()
+        return jsonify({'error': 'This trip is not enabled'}), 400
+    old_mode = get_trolley_mode(conn, gid, work_date, trip_no)
+    split = has_split_attendance(conn, gid, work_date, trip_no)
+    if (owner_mode != old_mode or (owner_mode == 'different' and not split)) and conn.execute("""
+        SELECT 1 FROM paid_work_dates p JOIN workers w ON w.id = p.worker_id
+        WHERE w.gang_id = ? AND p.work_date = ? LIMIT 1
+    """, (gid, work_date)).fetchone():
+        conn.close()
+        return jsonify({'error': 'Undo confirmed payments for this date before changing trolley mode.'}), 409
+    if owner_mode == 'same' and (split or old_mode == 'different'):
+        has_split_rows = conn.execute("""
+            SELECT 1 FROM trolley_attendance a JOIN workers w ON w.id=a.worker_id
+            WHERE w.gang_id=? AND a.work_date=? AND a.trip_no=? LIMIT 1
+        """, (gid, work_date, trip_no)).fetchone()
+        second_weight = conn.execute("SELECT 1 FROM tonnage_trolleys WHERE gang_id=? AND work_date=? AND trip_no=? AND trolley_no=2 AND total_tons>0", (gid, work_date, trip_no)).fetchone()
+        if has_split_rows or second_weight:
+            conn.close()
+            return jsonify({'error': 'Separate attendance or Trolley 2 tonnage exists. Mode was not changed to avoid losing records.'}), 409
+    if owner_mode == 'different' and not split:
+        legacy = conn.execute("""
+            SELECT 1 FROM attendance a JOIN workers w ON w.id=a.worker_id
+            WHERE w.gang_id=? AND a.work_date=? AND a.trip_no=? LIMIT 1
+        """, (gid, work_date, trip_no)).fetchone()
+        if legacy and not data.get('confirm_split'):
+            conn.close()
+            return jsonify({'error': 'Combined attendance exists.', 'confirm_split': True}), 409
+        # Preserve source combined rows; explicitly copy to Trolley 1.
+        conn.execute("""
+            INSERT OR IGNORE INTO trolley_attendance (worker_id, work_date, trip_no, trolley_no, morning, loading, afternoon, sessions)
+            SELECT a.worker_id, a.work_date, a.trip_no, 1, a.morning, a.loading, a.afternoon, a.sessions
+            FROM attendance a JOIN workers w ON w.id=a.worker_id WHERE w.gang_id=? AND a.work_date=? AND a.trip_no=?
+        """, (gid, work_date, trip_no))
+        # Older combined tonnage may exist without a corresponding trolley record.
+        conn.execute("""
+            INSERT OR IGNORE INTO tonnage_trolleys (gang_id,work_date,trip_no,trolley_no,owner_name,tons,kg,total_tons,rate_per_ton,commission,tonnage_amount,total_amount)
+            SELECT gang_id,work_date,trip_no,1,'',tons,kg,total_tons,rate_per_ton,commission,tonnage_amount,total_amount
+            FROM tonnage WHERE gang_id=? AND work_date=? AND trip_no=?
+              AND NOT EXISTS (SELECT 1 FROM tonnage_trolleys WHERE gang_id=? AND work_date=? AND trip_no=?)
+        """, (gid,work_date,trip_no,gid,work_date,trip_no))
     conn.execute("""
-        INSERT INTO trip_trolleys (gang_id, work_date, trip_no, owner_mode)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(gang_id, work_date, trip_no) DO UPDATE SET
-            owner_mode = excluded.owner_mode
-    """, (gid, work_date, trip_no, owner_mode))
+        INSERT INTO trip_trolleys (gang_id, work_date, trip_no, owner_mode, split_attendance)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT(gang_id, work_date, trip_no) DO UPDATE SET
+        owner_mode=excluded.owner_mode, split_attendance=excluded.split_attendance
+    """, (gid, work_date, trip_no, owner_mode, 1 if owner_mode == 'different' else 0))
     conn.commit()
     conn.close()
     return jsonify({'success': True, 'owner_mode': owner_mode})
@@ -3067,6 +3201,15 @@ def save_worker_attendance():
         conn.close()
         return jsonify({'error': 'This trip is not enabled for the selected date'}), 400
 
+    split = has_split_attendance(conn, gid, work_date, trip_no)
+    try:
+        trolley_no = int(data.get('trolley_no', 0))
+    except (ValueError, TypeError):
+        conn.close()
+        return jsonify({'error': 'Invalid trolley number'}), 400
+    if (split and trolley_no not in (1, 2)) or (not split and trolley_no != 0):
+        conn.close()
+        return jsonify({'error': 'Reload attendance and choose the correct trolley'}), 400
     morning, loading, afternoon = (1 if data.get('morning') else 0), (1 if data.get('loading') else 0), (1 if data.get('afternoon') else 0)
     sessions = calculate_sessions(morning, loading, afternoon)
 
@@ -3074,14 +3217,27 @@ def save_worker_attendance():
         conn.close()
         return jsonify({'error': 'Worker not found'}), 404
 
-    conn.execute("""
-        INSERT INTO attendance (worker_id, work_date, trip_no, morning, loading, afternoon, sessions)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(worker_id, work_date, trip_no) DO UPDATE SET
-            morning = excluded.morning, loading = excluded.loading,
-            afternoon = excluded.afternoon, sessions = excluded.sessions,
-            saved_at = CURRENT_TIMESTAMP
-    """, (worker_id, work_date, trip_no, morning, loading, afternoon, sessions))
+    if split and conn.execute("SELECT 1 FROM paid_work_dates WHERE worker_id=? AND work_date=?", (worker_id, work_date)).fetchone():
+        conn.close()
+        return jsonify({'error': 'Undo confirmed payment before changing attendance'}), 409
+
+    if split:
+        conn.execute("""
+            INSERT INTO trolley_attendance (worker_id, work_date, trip_no, trolley_no, morning, loading, afternoon, sessions)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(worker_id, work_date, trip_no, trolley_no) DO UPDATE SET
+                morning=excluded.morning, loading=excluded.loading, afternoon=excluded.afternoon,
+                sessions=excluded.sessions, saved_at=CURRENT_TIMESTAMP
+        """, (worker_id, work_date, trip_no, trolley_no, morning, loading, afternoon, sessions))
+    else:
+        conn.execute("""
+            INSERT INTO attendance (worker_id, work_date, trip_no, morning, loading, afternoon, sessions)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(worker_id, work_date, trip_no) DO UPDATE SET
+                morning = excluded.morning, loading = excluded.loading,
+                afternoon = excluded.afternoon, sessions = excluded.sessions,
+                saved_at = CURRENT_TIMESTAMP
+        """, (worker_id, work_date, trip_no, morning, loading, afternoon, sessions))
     conn.commit()
     conn.close()
     return jsonify({'success': True, 'worker_id': worker_id, 'trip_no': trip_no, 'morning': morning, 'loading': loading, 'afternoon': afternoon, 'sessions': sessions})
@@ -3209,12 +3365,14 @@ def tonnage():
             owner_suggestions.append(name)
             seen_sug.add(name.lower())
 
+    split_attendance = has_split_attendance(conn, gid, selected_date, selected_trip)
     conn.close()
     active = trolleys[selected_trolley]
     trip_total_tons = round(trolleys[1]["total_tons"] + (trolleys[2]["total_tons"] if is_split else 0.0), 4)
     trip_total_amount = round(trolleys[1]["total_amount"] + (trolleys[2]["total_amount"] if is_split else 0.0), 2)
     trip_calc = per_trip_info.get(selected_trip, {"trip_sessions": 0, "per_session": 0})
 
+    unit_calc = trip_calc.get("units", {}).get(selected_trolley if split_attendance else 0, trip_calc)
     return render_template(
         "tonnage.html",
         selected_date=selected_date,
@@ -3235,8 +3393,10 @@ def tonnage():
         total_amount=active["total_amount"],
         trip_total_tons=trip_total_tons,
         trip_total_amount=trip_total_amount,
-        trip_sessions=trip_calc["trip_sessions"],
-        per_session=trip_calc["per_session"],
+        trip_sessions=unit_calc["trip_sessions"],
+        trip_total_sessions=trip_calc["trip_sessions"],
+        missing_trolley_tonnage=any(u["trip_sessions"] > 0 and not u["has_tonnage"] for u in trip_calc.get("units", {}).values()) if split_attendance else False,
+        per_session=unit_calc["per_session"], split_attendance=split_attendance,
         pending_tonnage=pending_tonnage,
         prev_owner_date=format_display_date(prev_owner_date) if prev_owner_date else "",
         prev_owner_names=prev_owner_names,
@@ -3284,6 +3444,17 @@ def save_tonnage():
         return jsonify({'error': 'Invalid trip, trolley, tons, or kg values'}), 400
 
     conn = get_db()
+    actual_split = get_trolley_mode(conn, gid, work_date, trip_no) == "different"
+    if is_split != actual_split or trip_no > get_trip_count(conn, gid, work_date):
+        conn.close()
+        return jsonify({'error': 'Trip or trolley mode changed. Reload the page.'}), 409
+    split_attendance = has_split_attendance(conn, gid, work_date, trip_no)
+    if split_attendance and conn.execute("""
+        SELECT 1 FROM paid_work_dates p JOIN workers w ON w.id=p.worker_id
+        WHERE w.gang_id=? AND p.work_date=? LIMIT 1
+    """, (gid, work_date)).fetchone():
+        conn.close()
+        return jsonify({'error': 'Undo confirmed payment before changing split trolley tonnage.'}), 409
     default_rate, default_commission = get_settings(conn, gid)
 
     try:
@@ -3373,6 +3544,7 @@ def save_tonnage():
     conn.close()
 
     t_calc = per_trip_info.get(trip_no, {"trip_sessions": 0, "per_session": 0})
+    unit_calc = t_calc.get("units", {}).get(trolley_no if split_attendance else 0, t_calc)
     return jsonify({
         'success': True,
         'is_split': is_split,
@@ -3383,8 +3555,10 @@ def save_tonnage():
         'total_amount': total_amount,
         'trip_total_tons': trip_total_tons,
         'trip_total_amount': trip_total_amt,
-        'trip_sessions': t_calc["trip_sessions"],
-        'per_session': t_calc["per_session"]
+        'trip_sessions': unit_calc["trip_sessions"],
+        'trip_total_sessions': t_calc["trip_sessions"],
+        'missing_trolley_tonnage': any(u["trip_sessions"] > 0 and not u["has_tonnage"] for u in t_calc.get("units", {}).values()) if split_attendance else False,
+        'per_session': unit_calc["per_session"]
     })
 
 
@@ -3565,7 +3739,7 @@ def permanently_delete_worker(worker_id):
         if old_pic and os.path.exists(os.path.join(UPLOAD_FOLDER, old_pic)):
             try: os.remove(os.path.join(UPLOAD_FOLDER, old_pic))
             except OSError: pass
-        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "baki_amounts", "worker_needs", "middle_taken", "advances", "attendance"):
+        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "baki_amounts", "worker_needs", "middle_taken", "advances", "trolley_attendance", "attendance"):
             conn.execute(f"DELETE FROM {tbl} WHERE worker_id = ?", (worker_id,))
         conn.execute("DELETE FROM workers WHERE id = ? AND gang_id = ?", (worker_id, gid))
         conn.commit()

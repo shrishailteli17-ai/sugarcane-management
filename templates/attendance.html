@@ -570,7 +570,7 @@
     </style>
 </head>
 
-<body data-selected-trip="{{ selected_trip }}" data-trip-count="{{ trip_count }}">
+<body data-selected-trip="{{ selected_trip }}" data-trip-count="{{ trip_count }}" data-selected-trolley="{{ selected_trolley }}">
 <script>
     if (localStorage.getItem("theme") === "dark") {
         document.body.classList.add("dark-theme");
@@ -659,6 +659,21 @@
             </button>
         </div>
     </div>
+
+    {% if split_attendance %}
+    <div class="trip-columns">
+        {% for t in (1, 2) %}
+        <a href="{{ url_for('attendance', date=selected_date, trip=selected_trip, trolley=t) }}"
+           class="trip-col-btn {% if t == selected_trolley %}active{% endif %}">
+            Trolley {{ t }}
+        </a>
+        {% endfor %}
+    </div>
+    {% elif trolley_mode == 'different' %}
+    <div class="trips-bar">
+        <span class="trips-info">Existing combined attendance. Click Different to enable separate trolley attendance.</span>
+    </div>
+    {% endif %}
 
     <!-- Worker List -->
     <div class="worker-list">
@@ -754,6 +769,7 @@
 
 <script>
     const SELECTED_TRIP = Number(document.body.dataset.selectedTrip || 1);
+    const SELECTED_TROLLEY = Number(document.body.dataset.selectedTrolley || 0);
     const CURRENT_TRIP_COUNT = Number(document.body.dataset.tripCount || 1);
     const ATTENDANCE_URL = "{{ url_for('attendance') }}";
 
@@ -828,7 +844,7 @@
         }
     }
 
-    async function setTrolleyMode(mode) {
+    async function setTrolleyMode(mode, confirmSplit = false) {
         const workDate = document.getElementById("attendanceDate").value;
         try {
             const response = await fetch("/set-trolley-mode", {
@@ -837,13 +853,17 @@
                 body: JSON.stringify({
                     work_date: workDate,
                     trip_no: SELECTED_TRIP,
-                    owner_mode: mode
+                    owner_mode: mode,
+                    confirm_split: confirmSplit
                 })
             });
             const data = await response.json();
             if (data.success) {
-                document.getElementById("btnTrolleySame").classList.toggle("active", data.owner_mode === "same");
-                document.getElementById("btnTrolleyDiff").classList.toggle("active", data.owner_mode === "different");
+                window.location.href = ATTENDANCE_URL + "?date=" + encodeURIComponent(workDate) + "&trip=" + SELECTED_TRIP + (mode === "different" ? "&trolley=1" : "");
+            } else if (data.confirm_split) {
+                if (confirm("Existing combined attendance will be copied to Trolley 1. Trolley 2 starts blank. Review both lists and tonnage before confirming payment. Continue?")) {
+                    await setTrolleyMode(mode, true);
+                }
             } else {
                 alert(data.error || "Could not update trolley mode.");
             }
@@ -866,9 +886,12 @@
 
     async function toggleBox(btn) {
         const card = btn.closest(".worker-card");
+        if (card.dataset.saving === "1") return;
+        card.dataset.saving = "1";
         const workerId = card.dataset.id;
         const type = btn.dataset.type;
 
+        const previous = { morning: card.dataset.morning, afternoon: card.dataset.afternoon, loading: card.dataset.loading };
         let m = card.dataset.morning === "1" ? 1 : 0;
         let a = card.dataset.afternoon === "1" ? 1 : 0;
         let l = card.dataset.loading === "1" ? 1 : 0;
@@ -905,6 +928,7 @@
                     worker_id: workerId,
                     work_date: workDate,
                     trip_no: SELECTED_TRIP,
+                    trolley_no: SELECTED_TROLLEY,
                     morning: m,
                     loading: l,
                     afternoon: a
@@ -928,13 +952,19 @@
                 }
             } else {
                 alert(data.error || "Failed to save attendance.");
+                Object.assign(card.dataset, previous);
+                syncCardUI(card);
                 badge.className = "status-badge unmarked";
                 badge.textContent = "Retry";
             }
         } catch (err) {
             alert("Connection error while saving attendance.");
+            Object.assign(card.dataset, previous);
+            syncCardUI(card);
             badge.className = "status-badge unmarked";
             badge.textContent = "Retry";
+        } finally {
+            card.dataset.saving = "0";
         }
     }
 </script>
