@@ -224,14 +224,14 @@
                     href="{{ url_for('hecchad', payment_date=payment_date, from_date=from_date, to_date=to_date) }}"
                     class="hecchad-jump-btn"
                 >
-                    + Hecchad
+                    + Extra Amount
                 </a>
 
                 {% if any_unpaid %}
                     <form
                         method="POST"
                         action="{{ url_for('confirm_trip_payment') }}"
-                        onsubmit="return confirm('Confirm payment done for ALL unpaid dates in this range? Already paid dates will be skipped, and Worker Needs, Middle Taken & Previous Hecchad will be settled ✓✓.');"
+                        onsubmit="return confirm('Confirm payment done for ALL unpaid dates in this range? Already paid dates will be skipped, and Worker Needs, Middle Taken, Previous Hecchad & Baki will be settled ✓✓.');"
                     >
                         <input type="hidden" name="payment_date" class="hidden-payment-date" value="{{ payment_date }}">
                         <input type="hidden" name="from_date" value="{{ from_date }}">
@@ -263,6 +263,7 @@
                         <th rowspan="4">Worker Needs</th>
                         <th rowspan="4">Hecchad<br><small>(Prev)</small></th>
                         <th rowspan="4">Middle Taken</th>
+                        <th rowspan="4">Baki<br><small>(Prev)</small></th>
                         <th rowspan="4">Total Payment</th>
                     </tr>
 
@@ -359,6 +360,12 @@
                                 <br><span class="mini-paid-tag">Deducted -₹{{ "%g"|format(w['confirmed_middle_taken']) }}</span>
                             {% endif %}
                         </td>
+                        <td class="col-gross" style="border-left: 1px solid #cbd8d1 !important;">
+                            {% if w.get('prev_baki', 0) > 0 %}+{% endif %}₹{{ "%g"|format(w.get('prev_baki', 0)) }}
+                            {% if w.get('confirmed_baki', 0) > 0 %}
+                                <br><span class="mini-paid-tag">Added +₹{{ "%g"|format(w['confirmed_baki']) }}</span>
+                            {% endif %}
+                        </td>
                         <td class="col-net">
                             ₹{{ "%g"|format(w['net_payment']) }}
                             {% if w.get('has_confirmed_payment') %}
@@ -404,8 +411,14 @@
                             {% endif %}
                         </td>
                         <td style="text-align:right;">
+                            {% if grand_prev_baki|default(0) > 0 %}+{% endif %}₹{{ "%g"|format(grand_prev_baki|default(0)) }}
+                            {% if grand_confirmed_baki|default(0) > 0 %}
+                                <br><span class="mini-paid-tag">Added +₹{{ "%g"|format(grand_confirmed_baki) }}</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align:right;">
                             ₹{{ "%g"|format(grand_net_payment) }}
-                            {% if grand_confirmed_gross|default(0) != 0 or grand_confirmed_net|default(0) != 0 or grand_confirmed_worker_needs|default(0) != 0 or grand_confirmed_middle_taken|default(0) != 0 or grand_confirmed_hecchad|default(0) != 0 %}
+                            {% if grand_confirmed_gross|default(0) != 0 or grand_confirmed_net|default(0) != 0 or grand_confirmed_worker_needs|default(0) != 0 or grand_confirmed_middle_taken|default(0) != 0 or grand_confirmed_hecchad|default(0) != 0 or grand_confirmed_baki|default(0) != 0 %}
                                 <br><span class="mini-paid-tag">Confirmed ₹{{ "%g"|format(grand_confirmed_net) }} ✓</span>
                             {% endif %}
                         </td>
@@ -423,14 +436,14 @@
                                 {% endif %}
                             </td>
                         {% endfor %}
-                        <td colspan="5" class="date-block-start" style="text-align:right;">Total Remaining: ₹{{ grand_remaining }}</td>
+                        <td colspan="6" class="date-block-start" style="text-align:right;">Total Remaining: ₹{{ grand_remaining }}</td>
                     </tr>
                 </tfoot>
             </table>
         </div>
 
         <div class="legend-note">
-            • Dates with multiple trips are shown separately as <strong>(T1)</strong>, <strong>(T2)</strong>, etc. Dates marked <strong>Paid ✓</strong> are already settled and excluded from the <strong>Payment (Unpaid)</strong> column. <strong>Worker Needs</strong>, <strong>Hecchad (Prev)</strong>, and <strong>Middle Taken</strong> are deducted from <strong>Total Payment</strong> and settled on confirmation. Green <strong>Deducted</strong>, <strong>Settled</strong> and <strong>Confirmed</strong> amounts are saved payments for this exact date range and are not deducted or paid again.
+            • Dates with multiple trips are shown separately as <strong>(T1)</strong>, <strong>(T2)</strong>, etc. Dates marked <strong>Paid ✓</strong> are already settled and excluded from the <strong>Payment (Unpaid)</strong> column. <strong>Worker Needs</strong>, <strong>Hecchad (Prev)</strong>, and <strong>Middle Taken</strong> are deducted from <strong>Total Payment</strong> and settled on confirmation. <strong>Previous Baki</strong> is added to Total Payment and settled on confirmation. Green <strong>Deducted</strong>, <strong>Added</strong>, <strong>Settled</strong> and <strong>Confirmed</strong> amounts are saved payments for this exact date range and are not deducted or paid again.
         </div>
     {% endif %}
 

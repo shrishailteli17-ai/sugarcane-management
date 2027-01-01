@@ -472,6 +472,7 @@
             {% set needs_val = (w.get('needs', 0) or 0)|float %}
             {% set middle_val = (w.get('middle', 0) or 0)|float %}
             {% set hecchad_val = (w.get('hecchad', 0) or 0)|float %}
+            {% set baki_val = (w.get('baki', 0) or 0)|float %}
             <div class="worker-slip">
                 <div class="slip-header">
                     <div>
@@ -513,6 +514,13 @@
                         <td class="slip-val deduct">-₹{{ "%g"|format(hecchad_val) }}</td>
                     </tr>
                     {% endif %}
+                    {% if baki_val > 0 %}
+                    <tr>
+                        <td class="slip-label">Baki (ಬಾಕಿ ಹಣ)</td>
+                        <td class="slip-colon">:</td>
+                        <td class="slip-val">+₹{{ "%g"|format(baki_val) }}</td>
+                    </tr>
+                    {% endif %}
                     <tr class="slip-extra-row">
                         <td class="slip-label">
                             <input type="text" class="blank-input blank-input-label" aria-label="Other payment note 1">
@@ -535,7 +543,7 @@
                         <td class="slip-label">Total Payment (ಒಟ್ಟು ಪಗಾರ)</td>
                         <td class="slip-colon">:</td>
                         <td class="slip-val">
-                            <input type="text" class="blank-input blank-input-val" aria-label="Total payment">
+                            <input type="text" class="blank-input blank-input-val" aria-label="Total payment" value="{{ '%g'|format(w['net']) if baki_val > 0 else '' }}">
                         </td>
                     </tr>
                 </table>

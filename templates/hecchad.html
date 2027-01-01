@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#174d35">
-    <title>Hecchad Amount - Sugarcane Cutting Management</title>
+    <title>Extra Amount - Sugarcane Cutting Management</title>
 
     <style>
         * {
@@ -381,8 +381,11 @@
         }
 
         .hecchad-inputs {
-            width: 150px;
+            width: 306px;
             flex-shrink: 0;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
         }
 
         .h-field {
@@ -845,7 +848,7 @@
 <div class="top-header">
     <div class="header-row">
         <a href="{{ url_for('home') }}" class="nav-btn">← Dashboard</a>
-        <h1>Hecchad Amount</h1>
+        <h1>Extra Amount</h1>
         <a
             href="{{ url_for('trip_payment', payment_date=payment_date, from_date=from_date, to_date=to_date) if range_selected else url_for('trip_payment') }}"
             class="nav-btn"
@@ -895,30 +898,38 @@
 
     <div class="summary-grid">
         <div class="summary-card pending-card">
-            <span class="summary-label">Total Pending (All Weeks)</span>
+            <span class="summary-label">Pending Hecchad (All Weeks)</span>
             <span class="summary-value">₹{{ "%g"|format(total_pending_all) }}</span>
         </div>
 
         <div class="summary-card">
-            <span class="summary-label">Selected Range Total</span>
+            <span class="summary-label">Selected Range Hecchad</span>
             <span class="summary-value">₹{{ "%g"|format(grand_current_hecchad) }}</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Pending Baki (All Weeks)</span>
+            <span class="summary-value">₹{{ "%g"|format(total_pending_baki) }}</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Selected Range Baki</span>
+            <span class="summary-value">₹{{ "%g"|format(grand_current_baki) }}</span>
         </div>
     </div>
 
     {% if not range_selected %}
         <div class="empty-state">
             <h3>Select From Date and To Date</h3>
-            <p>Choose the payment week above and click <strong>Load</strong> to enter Hecchad extra amounts.</p>
+            <p>Choose the payment week above and click <strong>Load</strong> to enter Hecchad and Baki amounts.</p>
         </div>
     {% else %}
         <div class="hecchad-card">
             <div class="hecchad-header">
-                <h2>Enter Hecchad Amount (Next Week Deduction)</h2>
+                <h2>Enter Extra Amount (Hecchad &amp; Baki)</h2>
                 <span class="hecchad-range-pill">{{ display_from }} to {{ display_to }}</span>
             </div>
 
             <div class="hecchad-sub">
-                Enter only the extra rounded-up amount given to each worker (for example, if payable was <strong>₹3456</strong> and you gave <strong>₹3460</strong>, enter <strong>4</strong>). It deducts automatically from that worker's next week payment in <strong>Trip Payment</strong>.
+                Enter only the extra rounded-up amount given to each worker (for example, if payable was <strong>₹3456</strong> and you gave <strong>₹3460</strong>, enter <strong>4</strong>). It deducts automatically from that worker's next week payment in <strong>Trip Payment</strong>. Enter <strong>Baki (ಬಾಕಿ ಹಣ)</strong> for any amount still owed to the worker (for example, payable ₹3456 and paid ₹3400: Baki ₹56). Baki is added to the next eligible payment, not the current range.
             </div>
 
             <form method="POST" action="{{ url_for('save_hecchad') }}">
@@ -939,6 +950,14 @@
                                 </span>
                                 {% if w['prev_hecchad'] > 0 %}
                                     <span class="prev-pill">Prev Due: ₹{{ "%g"|format(w['prev_hecchad']) }}</span>
+                                {% endif %}
+                                {% if w['prev_baki'] > 0 %}
+                                    <span class="payable-pill">Previous Baki: +₹{{ "%g"|format(w['prev_baki']) }}</span>
+                                {% endif %}
+                                {% if w['current_baki_paid'] %}
+                                    <span class="deducted-pill">Baki Paid ✓ ({{ w['current_baki_paid_date'] }})</span>
+                                {% elif w['current_baki'] > 0 %}
+                                    <span class="pending-pill">Baki Pending for Next Week</span>
                                 {% endif %}
                                 {% if w['current_hecchad_deducted'] %}
                                     <span class="deducted-pill">Deducted ✓ ({{ w['current_hecchad_deducted_date'] }})</span>
@@ -965,6 +984,22 @@
                                     {% if w['current_hecchad_deducted'] %}disabled{% endif %}
                                 >
                             </div>
+                            <div class="h-field">
+                                <label for="baki_{{ w['id'] }}">Baki Amount (₹)</label>
+                                <input
+                                    type="number"
+                                    inputmode="decimal"
+                                    step="0.01"
+                                    min="0"
+                                    id="baki_{{ w['id'] }}"
+                                    name="baki_{{ w['id'] }}"
+                                    class="baki-val-input"
+                                    placeholder="0"
+                                    value="{{ '%g'|format(w['current_baki']) if w['current_baki'] > 0 else '' }}"
+                                    oninput="updateHecchadTotal()"
+                                    {% if w['current_baki_paid'] %}disabled{% endif %}
+                                >
+                            </div>
                         </div>
                     </div>
                     {% endfor %}
@@ -973,8 +1008,9 @@
                 <div class="hecchad-footer">
                     <span class="hecchad-total-text">
                         Total Hecchad for this range: ₹<span id="hecchadTotalPreview">{{ "%g"|format(grand_current_hecchad) }}</span>
+                        <br>Total Baki for this range: ₹<span id="bakiTotalPreview">{{ "%g"|format(grand_current_baki) }}</span>
                     </span>
-                    <button type="submit" class="save-hecchad-btn">Save Hecchad Amounts</button>
+                    <button type="submit" class="save-hecchad-btn">Save Extra Amounts</button>
                 </div>
                 {% else %}
                     <p class="no-history">No active workers found. Add workers first from the Workers page.</p>
@@ -985,7 +1021,7 @@
 
     <!-- Saved Hecchad History -->
     <div class="history-card">
-        <h2>Pending &amp; Recent Hecchad Records</h2>
+        <h2>Pending &amp; Recent Extra Amount Records</h2>
 
         {% if history_rows %}
         <!-- Mobile Zero-Scroll Card List -->
@@ -997,14 +1033,14 @@
                         <span class="history-en">{{ h['english_name'] }}</span>
                         <span class="history-kn">{{ h['kannada_name'] }}</span>
                     </div>
-                    <span class="history-item-amt">₹{{ "%g"|format(h['amount']) }}</span>
+                    <span class="history-item-amt">{{ h['kind'] }}: {% if h['kind'] == 'Baki' %}+{% else %}-{% endif %}₹{{ "%g"|format(h['amount']) }}</span>
                 </div>
 
                 <div class="history-item-bottom">
                     <div class="history-item-meta">
                         <span class="history-item-date">{{ h['display_from'] }} – {{ h['display_to'] }}</span>
                         {% if h['is_deducted'] %}
-                            <span class="deducted-pill">Deducted ✓ {{ h['deducted_date'] }}</span>
+                            <span class="deducted-pill">{{ 'Paid' if h['kind'] == 'Baki' else 'Deducted' }} ✓ {{ h['deducted_date'] }}</span>
                         {% else %}
                             <span class="pending-pill">Pending</span>
                         {% endif %}
@@ -1014,7 +1050,8 @@
                         {% if not h['is_deducted'] %}
                         <form
                             method="POST"
-                            action="{{ url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                            action="{{ url_for('delete_baki', baki_id=h['id']) if h['kind'] == 'Baki' else url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                            data-kind="{{ h['kind'] }}"
                             data-amount="{{ '%g'|format(h['amount']) }}"
                             data-name="{{ h['english_name'] }}"
                             onsubmit="return confirmDelete(this);"
@@ -1040,7 +1077,7 @@
                     <tr>
                         <th>Date Range</th>
                         <th>Worker</th>
-                        <th style="text-align:right;">Hecchad (₹)</th>
+                        <th style="text-align:right;">Amount (₹)</th>
                         <th>Status</th>
                         <th>Action</th>
                     </tr>
@@ -1053,10 +1090,10 @@
                             <strong>{{ h['english_name'] }}</strong>
                             <div class="history-kn">{{ h['kannada_name'] }}</div>
                         </td>
-                        <td class="amt-cell">₹{{ "%g"|format(h['amount']) }}</td>
+                        <td class="amt-cell">{{ h['kind'] }}: {% if h['kind'] == 'Baki' %}+{% else %}-{% endif %}₹{{ "%g"|format(h['amount']) }}</td>
                         <td>
                             {% if h['is_deducted'] %}
-                                <span class="deducted-pill">Deducted ✓ {{ h['deducted_date'] }}</span>
+                                <span class="deducted-pill">{{ 'Paid' if h['kind'] == 'Baki' else 'Deducted' }} ✓ {{ h['deducted_date'] }}</span>
                             {% else %}
                                 <span class="pending-pill">Pending</span>
                             {% endif %}
@@ -1065,7 +1102,8 @@
                             {% if not h['is_deducted'] %}
                             <form
                                 method="POST"
-                                action="{{ url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                                action="{{ url_for('delete_baki', baki_id=h['id']) if h['kind'] == 'Baki' else url_for('delete_hecchad', hecchad_id=h['id']) }}"
+                            data-kind="{{ h['kind'] }}"
                                 data-amount="{{ '%g'|format(h['amount']) }}"
                                 data-name="{{ h['english_name'] }}"
                                 onsubmit="return confirmDelete(this);"
@@ -1085,7 +1123,7 @@
             </table>
         </div>
         {% else %}
-            <p class="no-history">No Hecchad entries saved yet.</p>
+            <p class="no-history">No Hecchad or Baki entries saved yet.</p>
         {% endif %}
     </div>
 
@@ -1101,7 +1139,7 @@
     function confirmDelete(form) {
         const amt = form.dataset.amount || "0";
         const name = form.dataset.name || "this worker";
-        return confirm("Delete this pending Hecchad entry of ₹" + amt + " for " + name + "?");
+        return confirm("Delete this pending " + (form.dataset.kind || "Hecchad") + " entry of ₹" + amt + " for " + name + "?");
     }
 
     function updateHecchadTotal() {
@@ -1116,6 +1154,13 @@
         if (target) {
             target.textContent = String(Math.round(total * 100) / 100);
         }
+        let bakiTotal = 0;
+        document.querySelectorAll(".baki-val-input").forEach(function (el) {
+            const val = parseFloat(el.value);
+            if (!isNaN(val) && val > 0) bakiTotal += val;
+        });
+        const bakiTarget = document.getElementById("bakiTotalPreview");
+        if (bakiTarget) bakiTarget.textContent = String(Math.round(bakiTotal * 100) / 100);
     }
 </script>
 

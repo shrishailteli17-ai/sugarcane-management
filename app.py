@@ -402,6 +402,7 @@ def init_db():
             worker_needs_deducted REAL NOT NULL DEFAULT 0,
             middle_taken_deducted REAL NOT NULL DEFAULT 0,
             hecchad_deducted REAL NOT NULL DEFAULT 0,
+            baki_added REAL NOT NULL DEFAULT 0,
             net_payment REAL NOT NULL DEFAULT 0,
             paid_date TEXT NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -426,6 +427,62 @@ def init_db():
         conn.execute("ALTER TABLE trip_payments ADD COLUMN hecchad_deducted REAL NOT NULL DEFAULT 0")
     if "middle_taken_deducted" not in tp_cols:
         conn.execute("ALTER TABLE trip_payments ADD COLUMN middle_taken_deducted REAL NOT NULL DEFAULT 0")
+
+    if "baki_added" not in tp_cols:
+        conn.execute("ALTER TABLE trip_payments ADD COLUMN baki_added REAL NOT NULL DEFAULT 0")
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS baki_amounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            worker_id INTEGER NOT NULL,
+            from_date TEXT NOT NULL,
+            to_date TEXT NOT NULL,
+            tx_date TEXT NOT NULL,
+            amount REAL NOT NULL CHECK(amount > 0),
+            is_paid INTEGER NOT NULL DEFAULT 0,
+            paid_date TEXT NOT NULL DEFAULT '',
+            paid_from_date TEXT NOT NULL DEFAULT '',
+            paid_to_date TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(worker_id, from_date, to_date),
+            FOREIGN KEY(worker_id) REFERENCES workers(id)
+        )
+    """)
+
+    # Settle Baki in the same database statement as the trip payment.
+    # This also works with the Turso wrapper's per-statement HTTP requests.
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS trip_payment_baki_insert
+        AFTER INSERT ON trip_payments
+        WHEN NEW.baki_added > 0
+        BEGIN
+            UPDATE baki_amounts
+            SET is_paid = 1, paid_date = NEW.paid_date,
+                paid_from_date = NEW.from_date, paid_to_date = NEW.to_date
+            WHERE worker_id = NEW.worker_id AND is_paid = 0 AND to_date < NEW.from_date;
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS trip_payment_baki_update
+        AFTER UPDATE OF baki_added ON trip_payments
+        WHEN NEW.baki_added > OLD.baki_added
+        BEGIN
+            UPDATE baki_amounts
+            SET is_paid = 1, paid_date = NEW.paid_date,
+                paid_from_date = NEW.from_date, paid_to_date = NEW.to_date
+            WHERE worker_id = NEW.worker_id AND is_paid = 0 AND to_date < NEW.from_date;
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS trip_payment_baki_undo
+        AFTER DELETE ON trip_payments
+        BEGIN
+            UPDATE baki_amounts
+            SET is_paid = 0, paid_date = '', paid_from_date = '', paid_to_date = ''
+            WHERE worker_id = OLD.worker_id AND is_paid = 1
+              AND paid_from_date = OLD.from_date AND paid_to_date = OLD.to_date;
+        END
+    """)
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS hecchad_amounts (
@@ -1586,6 +1643,16 @@ def delete_remaining_amount(tonnage_id):
 # TRIP PAYMENT (DEDUCTS WORKER NEEDS, PREVIOUS HECCHAD & MIDDLE TAKEN)
 # =====================================
 
+def get_previous_baki(conn, gang_id, from_date_str):
+    rows = conn.execute("""
+        SELECT b.worker_id, COALESCE(SUM(b.amount), 0) AS total_baki
+        FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+        WHERE w.gang_id = ? AND b.is_paid = 0 AND b.to_date < ?
+        GROUP BY b.worker_id
+    """, (gang_id, from_date_str)).fetchall()
+    return {int(r["worker_id"]): round(float(r["total_baki"]), 2) for r in rows}
+
+
 @app.route('/trip-payment')
 @login_required
 def trip_payment():
@@ -1627,7 +1694,7 @@ def trip_payment():
             grand_remaining=0, any_unpaid=False,
             grand_confirmed_gross=0, grand_confirmed_worker_needs=0.0,
             grand_confirmed_middle_taken=0.0, grand_confirmed_hecchad=0.0,
-            grand_confirmed_net=0.0
+            grand_confirmed_net=0.0, grand_prev_baki=0.0, grand_confirmed_baki=0.0
         )
 
     date_list, curr = [], d_from
@@ -1644,7 +1711,7 @@ def trip_payment():
     # Keep previously confirmed deductions visible without charging them again.
     confirmed_rows = conn.execute("""
         SELECT tp.worker_id, tp.gross_payment, tp.worker_needs_deducted,
-               tp.middle_taken_deducted, tp.hecchad_deducted, tp.net_payment, tp.paid_date
+               tp.middle_taken_deducted, tp.hecchad_deducted, tp.baki_added, tp.net_payment, tp.paid_date
         FROM trip_payments tp
         JOIN workers w ON w.id = tp.worker_id
         WHERE w.gang_id = ? AND tp.from_date = ? AND tp.to_date = ?
@@ -1700,6 +1767,8 @@ def trip_payment():
         int(r["worker_id"]): round(float(r["prev_hecchad"]), 2)
         for r in prev_hecchad_rows
     }
+
+    prev_baki_map = get_previous_baki(conn, gid, from_date_str)
 
     # Fetch trolley owner names for the selected date range
     owner_rows = conn.execute("""
@@ -1759,6 +1828,7 @@ def trip_payment():
     workers_rows = []
     grand_gross_payment, grand_worker_needs, grand_middle_taken = 0, 0.0, 0.0
     grand_prev_hecchad_applied, grand_net_payment = 0.0, 0.0
+    grand_prev_baki = 0.0
     any_unpaid = False
     for w in active_workers:
         wid = int(w["id"])
@@ -1777,12 +1847,15 @@ def trip_payment():
         middle_amt = middle_taken_map.get(wid, 0.0)
         prev_hecchad_amt = prev_hecchad_map.get(wid, 0.0)
 
+        baki_amt = prev_baki_map.get(wid, 0.0)
+
         # Deduct Worker Needs, Previous Hecchad, and Middle Taken
-        has_settlement = (unpaid_wage_cols > 0 or needs_amt > 0 or middle_amt > 0)
+        has_settlement = (unpaid_wage_cols > 0 or needs_amt > 0 or middle_amt > 0 or baki_amt > 0)
         hecchad_applied = has_settlement and prev_hecchad_amt > 0
 
         if has_settlement:
-            net_payment = round(unpaid_gross_payment - needs_amt - prev_hecchad_amt - middle_amt, 2)
+            net_payment = round(unpaid_gross_payment - needs_amt - prev_hecchad_amt - middle_amt + baki_amt, 2)
+            grand_prev_baki += baki_amt
             grand_prev_hecchad_applied += prev_hecchad_amt
             any_unpaid = True
         else:
@@ -1800,6 +1873,7 @@ def trip_payment():
             "confirmed_worker_needs": round(float(confirmed["worker_needs_deducted"]), 2) if confirmed else 0.0,
             "confirmed_middle_taken": round(float(confirmed["middle_taken_deducted"]), 2) if confirmed else 0.0,
             "confirmed_hecchad": round(float(confirmed["hecchad_deducted"]), 2) if confirmed else 0.0,
+            "confirmed_baki": round(float(confirmed["baki_added"]), 2) if confirmed else 0.0,
             "confirmed_net_payment": round(float(confirmed["net_payment"]), 2) if confirmed else 0.0,
             "confirmed_paid_date": confirmed["paid_date"] if confirmed else "",
             "english_name": w["english_name"],
@@ -1810,6 +1884,7 @@ def trip_payment():
             "middle_taken": middle_amt,
             "prev_hecchad": prev_hecchad_amt,
             "hecchad_applied": hecchad_applied,
+            "prev_baki": baki_amt,
             "net_payment": net_payment
         })
 
@@ -1835,6 +1910,8 @@ def trip_payment():
         grand_confirmed_worker_needs=round(sum(w["confirmed_worker_needs"] for w in workers_rows), 2),
         grand_confirmed_middle_taken=round(sum(w["confirmed_middle_taken"] for w in workers_rows), 2),
         grand_confirmed_hecchad=round(sum(w["confirmed_hecchad"] for w in workers_rows), 2),
+        grand_prev_baki=round(grand_prev_baki, 2),
+        grand_confirmed_baki=round(sum(w["confirmed_baki"] for w in workers_rows), 2),
         grand_confirmed_net=round(sum(w["confirmed_net_payment"] for w in workers_rows), 2)
     )
 
@@ -1889,6 +1966,7 @@ def confirm_trip_payment():
             if wid in worker_date_wages and ew["any_tonnage"]:
                 worker_date_wages[wid][iso_d] = int(ew["total_wage"])
 
+    prev_baki_map = get_previous_baki(conn, gid, from_date_str)
     confirmed_count = 0
     for wid in target_ids:
         unpaid_dates_to_mark, newly_paid_gross = [], 0
@@ -1922,7 +2000,8 @@ def confirm_trip_payment():
         middle_amt = max(0.0, round(float(middle_row["total_middle"]), 2))
         has_unpaid_middle = int(middle_row["mt_count"] or 0) > 0
 
-        if not unpaid_dates_to_mark and needs_amt == 0 and not has_unpaid_middle:
+        baki_amt = prev_baki_map.get(wid, 0.0)
+        if not unpaid_dates_to_mark and needs_amt == 0 and not has_unpaid_middle and baki_amt <= 0:
             continue
 
         prev_h_row = conn.execute("""
@@ -1942,21 +2021,25 @@ def confirm_trip_payment():
             )
 
         # Deduct Worker Needs, Previous Hecchad, AND Middle Taken
-        net_amt = round(newly_paid_gross - needs_amt - prev_hecchad_amt - middle_amt, 2)
+        net_before_baki = round(newly_paid_gross - needs_amt - prev_hecchad_amt - middle_amt, 2)
         conn.execute("""
             INSERT INTO trip_payments (
                 worker_id, from_date, to_date, gross_payment, worker_needs_deducted,
-                middle_taken_deducted, hecchad_deducted, net_payment, paid_date
+                middle_taken_deducted, hecchad_deducted, baki_added, net_payment, paid_date
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ROUND(COALESCE(SUM(b.amount), 0), 2),
+                   ROUND(? + COALESCE(SUM(b.amount), 0), 2), ?
+            FROM baki_amounts b
+            WHERE b.worker_id = ? AND b.is_paid = 0 AND b.to_date < ?
             ON CONFLICT(worker_id, from_date, to_date) DO UPDATE SET
                 gross_payment = gross_payment + excluded.gross_payment,
                 worker_needs_deducted = worker_needs_deducted + excluded.worker_needs_deducted,
                 middle_taken_deducted = middle_taken_deducted + excluded.middle_taken_deducted,
                 hecchad_deducted = hecchad_deducted + excluded.hecchad_deducted,
+                baki_added = baki_added + excluded.baki_added,
                 net_payment = net_payment + excluded.net_payment,
                 paid_date = excluded.paid_date
-        """, (wid, from_date_str, to_date_str, newly_paid_gross, needs_amt, middle_amt, prev_hecchad_amt, net_amt, paid_date_str))
+        """, (wid, from_date_str, to_date_str, newly_paid_gross, needs_amt, middle_amt, prev_hecchad_amt, net_before_baki, paid_date_str, wid, from_date_str))
 
         conn.execute("""
             UPDATE worker_needs SET is_paid = 1, paid_date = ?
@@ -1991,8 +2074,8 @@ def confirm_trip_payment():
     conn.commit()
     conn.close()
     flash(
-        f"Payment confirmed for {confirmed_count} worker(s). Paid dates, Worker Needs, Middle Taken & Previous Hecchad settled."
-        if confirmed_count > 0 else "No unpaid dates, worker needs, or middle taken left in this range.",
+        f"Payment confirmed for {confirmed_count} worker(s). Paid dates, Worker Needs, Middle Taken, Previous Hecchad & Baki settled."
+        if confirmed_count > 0 else "No unpaid dates, worker needs, middle taken, or previous Baki left in this range.",
         "success"
     )
     return redirect(url_for("trip_payment", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
@@ -2032,7 +2115,7 @@ def undo_trip_payment():
     conn.execute("DELETE FROM trip_payments WHERE worker_id = ? AND from_date = ? AND to_date = ?", (worker_id, from_date_str, to_date_str))
     conn.commit()
     conn.close()
-    flash("Payment undone. Dates, Worker Needs, Middle Taken & Hecchad unlocked.", "success")
+    flash("Payment undone. Dates, Worker Needs, Middle Taken, Hecchad & Baki unlocked.", "success")
     return redirect(url_for("trip_payment", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
 
 
@@ -2089,6 +2172,7 @@ def hecchad():
 
     history_rows = [{
         "id": int(r["id"]),
+        "kind": "Hecchad",
         "english_name": r["english_name"],
         "kannada_name": r["kannada_name"],
         "display_from": format_display_date(r["from_date"]),
@@ -2106,13 +2190,38 @@ def hecchad():
     """, (gid,)).fetchone()
     total_pending_all = round(float(pending_total_row["total_pending"]), 2)
 
+    baki_history = conn.execute("""
+        SELECT b.id, b.from_date, b.to_date, b.amount, b.is_paid, b.paid_date,
+               w.english_name, w.kannada_name
+        FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+        WHERE w.gang_id = ?
+        ORDER BY b.is_paid ASC, b.to_date DESC, b.id DESC LIMIT 100
+    """, (gid,)).fetchall()
+    history_rows.extend({
+        "id": int(r["id"]),
+        "kind": "Baki",
+        "english_name": r["english_name"],
+        "kannada_name": r["kannada_name"],
+        "display_from": format_display_date(r["from_date"]),
+        "display_to": format_display_date(r["to_date"]),
+        "amount": round(float(r["amount"]), 2),
+        "is_deducted": int(r["is_paid"]) == 1,
+        "deducted_date": format_display_date(r["paid_date"]) if r["paid_date"] else ""
+    } for r in baki_history)
+    pending_baki = conn.execute("""
+        SELECT COALESCE(SUM(b.amount), 0) AS total_pending
+        FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+        WHERE w.gang_id = ? AND b.is_paid = 0
+    """, (gid,)).fetchone()
+    total_pending_baki = round(float(pending_baki["total_pending"]), 2)
+
     if not range_selected:
         conn.close()
         return render_template(
             "hecchad.html",
             payment_date=payment_date_str, from_date='', to_date='',
             range_selected=False, display_from='', display_to='',
-            workers_rows=[], grand_current_hecchad=0.0,
+            workers_rows=[], grand_current_hecchad=0.0, grand_current_baki=0.0, total_pending_baki=total_pending_baki,
             date_headers=[], gross_payment=0, worker_needs=0.0,
             grand_gross_payment=0, grand_worker_needs=0.0,
             grand_prev_hecchad_applied=0.0, grand_middle_taken=0.0,
@@ -2189,6 +2298,14 @@ def hecchad():
         } for r in curr_hecchad_rows
     }
 
+    prev_baki_map = get_previous_baki(conn, gid, from_date_str)
+    curr_baki_rows = conn.execute("""
+        SELECT b.worker_id, b.amount, b.is_paid, b.paid_date
+        FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+        WHERE w.gang_id = ? AND b.from_date = ? AND b.to_date = ?
+    """, (gid, from_date_str, to_date_str)).fetchall()
+    curr_baki_map = {int(r["worker_id"]): r for r in curr_baki_rows}
+
     tp_rows = conn.execute("""
         SELECT tp.worker_id, tp.net_payment
         FROM trip_payments tp
@@ -2211,6 +2328,7 @@ def hecchad():
     conn.close()
 
     workers_rows = []
+    grand_current_baki = 0.0
     grand_current_hecchad = 0.0
     grand_gross_payment = 0
     grand_worker_needs = 0.0
@@ -2224,10 +2342,14 @@ def hecchad():
         middle_amt = middle_taken_map.get(wid, 0.0)
         prev_hecchad_amt = prev_hecchad_map.get(wid, 0.0)
         curr_h = curr_hecchad_map.get(wid, {"amount": 0.0, "is_deducted": False, "deducted_date": ""})
-        has_settlement = worker_has_unpaid_wage.get(wid, False) or needs_amt > 0 or middle_amt > 0
+        baki_amt = prev_baki_map.get(wid, 0.0)
+        curr_b = curr_baki_map.get(wid)
+        current_baki = round(float(curr_b["amount"]), 2) if curr_b else 0.0
+        grand_current_baki += current_baki
+        has_settlement = worker_has_unpaid_wage.get(wid, False) or needs_amt > 0 or middle_amt > 0 or baki_amt > 0
 
         if has_settlement:
-            ref_payable = round(unpaid_gross - needs_amt - prev_hecchad_amt - middle_amt, 2)
+            ref_payable = round(unpaid_gross - needs_amt - prev_hecchad_amt - middle_amt + baki_amt, 2)
             is_confirmed_range = False
         else:
             ref_payable = tp_net_map.get(wid, 0.0)
@@ -2242,6 +2364,10 @@ def hecchad():
             "current_hecchad": curr_h["amount"],
             "current_hecchad_deducted": curr_h["is_deducted"],
             "current_hecchad_deducted_date": curr_h["deducted_date"],
+            "prev_baki": baki_amt,
+            "current_baki": current_baki,
+            "current_baki_paid": bool(curr_b and curr_b["is_paid"]),
+            "current_baki_paid_date": format_display_date(curr_b["paid_date"]) if curr_b and curr_b["paid_date"] else "",
             "hecchad_ref_payable": ref_payable,
             "is_confirmed_range": is_confirmed_range,
             "cells": [],
@@ -2261,6 +2387,7 @@ def hecchad():
         payment_date=payment_date_str, from_date=from_date_str, to_date=to_date_str,
         range_selected=True, display_from=format_display_date(from_date_str),
         display_to=format_display_date(to_date_str), workers_rows=workers_rows,
+        grand_current_baki=round(grand_current_baki, 2), total_pending_baki=total_pending_baki,
         grand_current_hecchad=round(grand_current_hecchad, 2),
         date_headers=[], gross_payment=0, worker_needs=0.0,
         grand_gross_payment=grand_gross_payment,
@@ -2290,55 +2417,47 @@ def save_hecchad():
         "SELECT id FROM workers WHERE gang_id = ? AND is_active = 1 ORDER BY id DESC", (gid,)
     ).fetchall()
 
-    saved_count = 0
+    entries = []
     for w in active_workers:
         wid = int(w["id"])
-        raw_val = request.form.get(f"hecchad_{wid}", "").strip()
-        if raw_val == "":
-            conn.execute("""
-                DELETE FROM hecchad_amounts
-                WHERE worker_id = ? AND from_date = ? AND to_date = ? AND is_deducted = 0
-            """, (wid, from_date_str, to_date_str))
-            continue
+        for prefix, table, paid_flag in (
+            ("hecchad", "hecchad_amounts", "is_deducted"),
+            ("baki", "baki_amounts", "is_paid"),
+        ):
+            key = f"{prefix}_{wid}"
+            if key not in request.form:
+                continue  # Disabled or absent inputs must not clear records.
+            raw_val = request.form.get(key, "").strip()
+            try:
+                amt = round(float(raw_val or 0), 2)
+                if not 0 <= amt < float("inf"):
+                    raise ValueError
+            except (ValueError, OverflowError):
+                conn.close()
+                flash("Enter valid non-negative Hecchad and Baki amounts.", "error")
+                return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
+            entries.append((wid, table, paid_flag, amt))
 
-        try:
-            amt = round(float(raw_val), 2)
-        except ValueError:
-            conn.close()
-            flash("Please enter valid numbers for Hecchad amount.", "error")
-            return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
-
-        if amt < 0:
-            conn.close()
-            flash("Hecchad amount cannot be negative.", "error")
-            return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
-
-        existing = conn.execute("""
-            SELECT id, is_deducted FROM hecchad_amounts
-            WHERE worker_id = ? AND from_date = ? AND to_date = ?
-        """, (wid, from_date_str, to_date_str)).fetchone()
-
-        if existing and int(existing["is_deducted"]) == 1:
-            continue
-
+    for wid, table, paid_flag, amt in entries:
         if amt == 0:
-            if existing:
-                conn.execute("DELETE FROM hecchad_amounts WHERE id = ?", (existing["id"],))
+            conn.execute(f"""
+                DELETE FROM {table}
+                WHERE worker_id = ? AND from_date = ? AND to_date = ? AND {paid_flag} = 0
+            """, (wid, from_date_str, to_date_str))
         else:
-            conn.execute("""
-                INSERT INTO hecchad_amounts (worker_id, from_date, to_date, tx_date, amount, is_deducted)
+            conn.execute(f"""
+                INSERT INTO {table} (worker_id, from_date, to_date, tx_date, amount, {paid_flag})
                 VALUES (?, ?, ?, ?, ?, 0)
                 ON CONFLICT(worker_id, from_date, to_date) DO UPDATE SET
                     tx_date = excluded.tx_date,
                     amount = excluded.amount
+                WHERE {table}.{paid_flag} = 0
             """, (wid, from_date_str, to_date_str, paid_date_str, amt))
-            saved_count += 1
 
     conn.commit()
     conn.close()
     flash(
-        f"Hecchad amount saved for {saved_count} worker(s). It will be deducted from the next week's payment."
-        if saved_count > 0 else "Hecchad amounts updated (cleared).",
+        "Hecchad and Baki saved. Hecchad is deducted and previous Baki is added to the next eligible payment.",
         "success"
     )
     return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=from_date_str, to_date=to_date_str))
@@ -2373,6 +2492,30 @@ def delete_hecchad(hecchad_id):
     if raw_from and raw_to:
         return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=raw_from, to_date=raw_to))
     return redirect(url_for("hecchad", payment_date=paid_date_str))
+
+
+@app.route('/delete-baki/<int:baki_id>', methods=['POST'])
+@login_required
+def delete_baki(baki_id):
+    gid = current_gang_id()
+    paid_date_str = normalize_date(request.form.get("payment_date"))
+    raw_from = request.form.get("from_date", "").strip()
+    raw_to = request.form.get("to_date", "").strip()
+    conn = get_db()
+    row = conn.execute("""
+        SELECT b.id, b.is_paid FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+        WHERE b.id = ? AND w.gang_id = ?
+    """, (baki_id, gid)).fetchone()
+    if not row:
+        flash("Baki entry not found.", "error")
+    elif row["is_paid"]:
+        flash("Cannot delete Baki already paid.", "error")
+    else:
+        conn.execute("DELETE FROM baki_amounts WHERE id = ? AND is_paid = 0", (baki_id,))
+        conn.commit()
+        flash("Pending Baki entry deleted.", "success")
+    conn.close()
+    return redirect(url_for("hecchad", payment_date=paid_date_str, from_date=raw_from, to_date=raw_to))
 
 
 # =====================================
@@ -2493,6 +2636,26 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         """, (gang_id,)).fetchall()
     hecchad_map = {int(r["worker_id"]): round(float(r["total_hecchad"]), 2) for r in hecchad_rows}
 
+    if has_range:
+        baki_rows = conn.execute("""
+            SELECT b.worker_id, COALESCE(SUM(b.amount), 0) AS total_baki
+            FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+            WHERE w.gang_id = ? AND (
+                (b.is_paid = 1 AND b.paid_from_date >= ? AND b.paid_to_date <= ?)
+                OR (b.is_paid = 0 AND b.to_date < ?)
+            )
+            GROUP BY b.worker_id
+        """, (gang_id, from_date_str, to_date_str, from_date_str)).fetchall()
+    else:
+        baki_rows = conn.execute("""
+            SELECT b.worker_id, COALESCE(SUM(b.amount), 0) AS total_baki
+            FROM baki_amounts b JOIN workers w ON w.id = b.worker_id
+            WHERE w.gang_id = ?
+            GROUP BY b.worker_id
+        """, (gang_id,)).fetchall()
+    baki_map = {int(r["worker_id"]): round(float(r["total_baki"]), 2) for r in baki_rows}
+    grand_baki = 0.0
+
     workers_report = []
     grand_sessions, grand_payment, grand_needs, grand_middle, grand_hecchad, grand_net = 0, 0, 0.0, 0.0, 0.0, 0.0
     for w in active_workers:
@@ -2502,7 +2665,9 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         needs = needs_map.get(wid, 0.0)
         middle = mid_map.get(wid, 0.0)
         hecchad_amt = hecchad_map.get(wid, 0.0)
-        net = round(payment - needs - middle - hecchad_amt, 2)
+        baki_amt = baki_map.get(wid, 0.0)
+        net = round(payment - needs - middle - hecchad_amt + baki_amt, 2)
+        grand_baki += baki_amt
 
         grand_sessions += sess
         grand_payment += payment
@@ -2520,6 +2685,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
             "needs": needs,
             "middle": middle,
             "hecchad": hecchad_amt,
+            "baki": baki_amt,
             "net": net
         })
     return {
@@ -2532,6 +2698,7 @@ def build_report_data(conn, gang_id, from_date_str='', to_date_str=''):
         "grand_needs": round(grand_needs, 2),
         "grand_middle": round(grand_middle, 2),
         "grand_hecchad": round(grand_hecchad, 2),
+        "grand_baki": round(grand_baki, 2),
         "grand_net": round(grand_net, 2)
     }
 
@@ -2565,7 +2732,7 @@ def report():
             "report.html", from_date='', to_date='', range_selected=False, display_from='', display_to='',
             workers_report=[], total_trips=0, total_tons=0.0, total_trip_amount=0,
             grand_sessions=0, grand_payment=0, grand_needs=0.0, grand_middle=0.0,
-            grand_hecchad=0.0, grand_net=0.0
+            grand_hecchad=0.0, grand_baki=0.0, grand_net=0.0
         )
 
     conn = get_db()
@@ -2604,16 +2771,16 @@ def export_report_csv():
     writer.writerow([
         "Sl No", "Worker Name (English)", "Worker Name (Kannada)",
         "Sessions", "Payment (INR)", "Worker Needs (- INR)",
-        "Hecchad (- INR)", "Middle Taken (- INR)", "Total Payment (INR)"
+        "Hecchad (- INR)", "Middle Taken (- INR)", "Baki (+ INR)", "Total Payment (INR)"
     ])
     for idx, w in enumerate(data["workers_report"], start=1):
         writer.writerow([
             idx, w["english_name"], w["kannada_name"], w["sessions"],
-            w["payment"], -w["needs"], -w["hecchad"], -w["middle"], w["net"]
+            w["payment"], -w["needs"], -w["hecchad"], -w["middle"], w["baki"], w["net"]
         ])
     writer.writerow([
         "", "TOTAL", "", data["grand_sessions"], data["grand_payment"],
-        -data["grand_needs"], -data["grand_hecchad"], -data["grand_middle"], data["grand_net"]
+        -data["grand_needs"], -data["grand_hecchad"], -data["grand_middle"], data["grand_baki"], data["grand_net"]
     ])
 
     filename = f"sugarcane_report_{from_date_str}_to_{to_date_str}.csv" if from_date_str else "sugarcane_report.csv"
@@ -3398,7 +3565,7 @@ def permanently_delete_worker(worker_id):
         if old_pic and os.path.exists(os.path.join(UPLOAD_FOLDER, old_pic)):
             try: os.remove(os.path.join(UPLOAD_FOLDER, old_pic))
             except OSError: pass
-        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "worker_needs", "middle_taken", "advances", "attendance"):
+        for tbl in ("paid_work_dates", "trip_payments", "hecchad_amounts", "baki_amounts", "worker_needs", "middle_taken", "advances", "attendance"):
             conn.execute(f"DELETE FROM {tbl} WHERE worker_id = ?", (worker_id,))
         conn.execute("DELETE FROM workers WHERE id = ? AND gang_id = ?", (worker_id, gid))
         conn.commit()
